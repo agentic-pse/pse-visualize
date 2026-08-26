@@ -1,0 +1,14 @@
+project:
+  type: default
+  output-dir: builds
+  render:
+    - article.qmd
+    - deck.qmd
+    - interactive-deck.qmd
+    - analyses/artificial-absorber/notebook.qmd
+
+execute:
+  enabled: false
+
+metadata-files:
+  - metadata.yml
