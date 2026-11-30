@@ -1,6 +1,6 @@
 ---
 name: write
-description: "Write scientific manuscripts, reports, and captions from accepted evidence. Use when acting as a writer sub-agent or asked to draft, rewrite, restructure, or edit scientific wording or citations. Route critique to prose and compilation to latex or quarto."
+description: "Write scientific manuscripts, reports, and captions from accepted evidence. Use when acting as a writer sub-agent or asked to draft, rewrite, restructure, edit scientific wording or citations, or reply to journal referees. Route critique to prose and compilation to latex or quarto."
 metadata:
   cse-kind: "workflow"
   cse-family: "workflow"

@@ -58,6 +58,35 @@ def phrase_pattern(phrase: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){re.escape(phrase)}(?!\w)", re.IGNORECASE)
 
 
+WRITING_TELL_PATTERNS = {
+    "delve": r"\bdelv(?:e|es|ed|ing)\s+into\b",
+    "a rich tapestry of": r"\b(?:a rich|an intricate|a complex)\s+tapestry of\b",
+    "ever-evolving landscape": r"\b(?:ever[- ](?:evolving|changing)|rapidly evolving)\s+landscape\b",
+    "plays a pivotal role": r"\bplay(?:s|ed|ing)?\s+a\s+(?:pivotal|crucial|key)\s+role\b",
+    "underscores the importance of": r"\bunderscor(?:e|es|ed|ing)\s+the importance of\b",
+    "sheds light on": r"\bshed(?:s|ding)?\s+light on\b",
+    "paves the way": r"\bpav(?:e|es|ed|ing)\s+the way\b",
+    "cutting-edge": r"\bcutting[- ]edge\s+(?:(?:approach|method|solution|technique)s?|research|technolog(?:y|ies))\b",
+    "significant": r"\bsignificant\s+(?:increase|decrease|difference|improvement|reduction)s?\b",
+    "significantly": r"\bsignificantly\s+(?:higher|lower|greater|smaller|faster|slower|"
+                     r"better|worse|increased|decreased|improved|reduced)\b",
+    "Here is a revised version": r"\bhere(?:[’']s|\s+is)\s+(?:a|the)\s+"
+                                 r"(?:revised|improved|rewritten)\s+(?:version|draft)\b",
+    "may potentially": r"\b(?:may|might|could)\s+(?:potentially|possibly|perhaps|conceivably)\b",
+    "not only … but also": r"\bnot\s+only\s+[^.!?;:\n]+?\s+but\s+also\b",
+}
+TRANSITIONS = {"Moreover", "Furthermore", "Additionally"}
+SENTENCE_START = re.compile(r"(?:^\s*(?:[-*+]\s+|\d+\.\s+)?|[.!?][”’\"')\]]*\s+)\Z")
+STATISTICAL_EVIDENCE = re.compile(
+    r"\b(?:p\s*(?:[=<>≤≥]\s*(?:0?\.\d|\d(?:\.\d+)?\s*(?:[eE]-|(?:×|x|\\times)\s*10))|-values?\b)|"
+    r"confidence interval|credible interval|permutation test|likelihood[- ]ratio test|"
+    r"statistically|statistical significance|significance level|"
+    r"anova|mann[–-]whitney|wilcoxon|kruskal[–-]wallis|chi[ -]square|"
+    r"[tfz][ -]test|fisher['’]s exact test|(?:CI|CrI)\s*[\[(])",
+    re.I,
+)
+
+
 def validate_rule(entry: dict, source: str) -> dict:
     missing = [field for field in FIELDS if field not in entry]
     if missing:
@@ -150,22 +179,28 @@ def banned_rules(path: Path = BANNED) -> list[dict]:
     """Read the maintained rows, retaining qualifiers instead of banning substrings."""
     rules = []
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if not line.startswith("| `") and not line.startswith("| a `"):
+        if not line.startswith("| "):
             continue
         cells = line.strip("|").split("|")
+        qualifier = cells[0].strip()
+        advisory = qualifier.endswith(" (advisory)")
+        if not advisory and not qualifier.startswith(("`", "a `")):
+            continue
         if len(cells) != 2:
             raise ValueError(f"{path}:{number}: invalid banned-language row")
-        terms = re.findall(r"`([^`]+)`", cells[0])
+        terms = re.findall(r"`([^`]+)`", qualifier)
         for term in terms:
             rules.append({"Avoid": term, "Prefer": cells[1].strip(),
-                          "qualifier": cells[0], "source": f"{path}:{number}"})
+                          "qualifier": qualifier, "advisory": advisory, "source": f"{path}:{number}"})
     if not rules:
         raise ValueError(f"{path}: no banned-language rows")
     return rules
 
 
-def prose_lines(text: str):
+def prose_lines(text: str, *, hide_code: bool = False):
     fence = None
+    if hide_code:
+        text = hide(r"<!--.*?-->", text, re.S)
     for number, line in enumerate(text.splitlines(), 1):
         marker = re.match(r"^\s*(`{3,}|~{3,})", line)
         if marker:
@@ -182,24 +217,37 @@ def prose_lines(text: str):
         line = re.sub(r"^(\s{0,3}\[(?!\^)[^\]]+\]:)(.*)", lambda m: m[1] + " " * len(m[2]), line)
         line = re.sub(r'"[^"\n]*"|“[^”\n]*”', lambda m: " " * len(m[0]), line)
         line = re.sub(r"(?<!\w)'[^'\n]+'(?!\w)|‘[^’\n]*’", lambda m: " " * len(m[0]), line)
-        line = re.sub(r"`([^`]+)`", lambda m: " " * len(m[0])
-                      if re.fullmatch(r"[\w./:=()<>-]+", m[1])
-                      or re.match(r"(?:python[\d.]*|bash|git|codex|uv|quarto|rg)\s", m[1])
-                      else m[0], line)
+        if hide_code:
+            line = hide(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", line)
+        else:
+            line = re.sub(r"`([^`]+)`", lambda m: " " * len(m[0])
+                          if re.fullmatch(r"[\w./:=()<>-]+", m[1])
+                          or re.match(r"(?:python[\d.]*|bash|git|codex|uv|quarto|rg)\s", m[1])
+                          else m[0], line)
         yield number, line
 
 
 def violations(paths: list[Path], *, rules: list[dict] | None = None,
                forbidden: list[str] = (), root: Path | None = None,
-               sources=None, expansions=None, changed=None) -> list[str]:
+               sources=None, expansions=None, changed=None,
+               advisories: list[Finding] | None = None) -> list[str]:
     root = root or Path.cwd()
     entries = read_glossaries(root)
     scientific_context = root / CONTEXT
     rules = glossary_rules(entries) + project_rules(scientific_context) + (rules or [])
-    global_rules = banned_rules() + [
+    banned = banned_rules()
+    global_rules = [rule for rule in banned if not rule["advisory"]] + [
         {"Avoid": term, "Prefer": "precise scientific language", "qualifier": "", "source": "--forbid"}
         for term in forbidden
     ]
+    writing_rules = []
+    if advisories is not None:
+        for rule in banned:
+            if rule["advisory"]:
+                term = rule["Avoid"]
+                regex = WRITING_TELL_PATTERNS.get(term)
+                pattern = re.compile(regex, re.I) if regex else phrase_pattern(term)
+                writing_rules.append((term, pattern, rule["Prefer"]))
     failures = []
     # Vocabulary records configure the check; their term and avoid lists are not prose.
     rule_files = {path.resolve() for path in glossary_paths(root)} | {BANNED.resolve(), (root / "GLOSSARY-MAP.md").resolve()}
@@ -213,21 +261,28 @@ def violations(paths: list[Path], *, rules: list[dict] | None = None,
         reject_conflicts(active)
         text = path.read_text(encoding="utf-8")
         original_lines = text.splitlines()
-        if path.suffix.lower() == ".tex":
+        suffix = path.suffix.lower()
+        if suffix == ".tex":
             if sources is None:
                 prepared, macros = prepare_tex(text)
             else:
                 resolved = path.resolve()
                 prepared, macros = sources[resolved][0], expansions[resolved]
-            checked = tex_visible(without_declarations(prepared, ".tex"), macros, math=True)
+            prepared = without_declarations(prepared, suffix)
+            checked = tex_visible(prepared, macros, math=True)
         else:
-            checked = without_declarations(text, path.suffix.lower())
+            checked = without_declarations(text, suffix)
         lines = dict(prose_lines(checked))
+        writing_lines = {}
+        if writing_rules and suffix in {".md", ".qmd", ".tex"}:
+            writing_text = tex_visible(prepared, macros, math=True, hide_literals=True) if suffix == ".tex" else checked
+            writing_lines = dict(prose_lines(writing_text, hide_code=True))
         if path.resolve() == scientific_context.resolve():
             for table in markdown_tables(text):
                 if table["section"] == "Prose avoid rules":
                     for row in table["rows"]:
                         lines.pop(row["index"] + 1, None)
+                        writing_lines.pop(row["index"] + 1, None)
         for number, line in lines.items():
             if changed is not None and not changed(path, number, number):
                 continue
@@ -257,7 +312,36 @@ def violations(paths: list[Path], *, rules: list[dict] | None = None,
                         ):
                             continue
                     failures.append(f"{path}:{number}: avoid {term!r} → {rule['Prefer']} ({rule['source']}): {original_lines[number - 1]}")
+        if advisories is not None:
+            advisories.extend(writing_tells(path, writing_lines, writing_rules, exceptions, changed))
     return failures
+
+
+def writing_tells(path, lines, rules, exceptions, changed):
+    for number, line in lines.items():
+        if changed is not None and not changed(path, number, number):
+            continue
+        # Join the next line so a soft wrap cannot split a phrase; report only matches that start here.
+        text = line + " " + lines.get(number + 1, "")
+        for term, pattern, prefer in rules:
+            for match in pattern.finditer(text):
+                if match.start() >= len(line) or occurrence_is_excepted(text, match.start(), match.end(), exceptions):
+                    continue
+                if term in TRANSITIONS:
+                    before = line[:match.start()]
+                    if not before.strip():  # at a line start, the previous line must end a sentence
+                        before = lines.get(number - 1, "") + " " + before
+                    if not (match[0] == term and SENTENCE_START.search(before)):
+                        continue
+                if term in {"significant", "significantly"}:
+                    before = lines.get(number - 1, "") + " " + text[:match.start()]
+                    after = text[match.end():] + " " + lines.get(number + 2, "")
+                    # The test may be reported in the same sentence or the next one.
+                    nearby = SENTENCE_END.split(before)[-1] + match[0] + " ".join(SENTENCE_END.split(after, maxsplit=2)[:2])
+                    if STATISTICAL_EVIDENCE.search(nearby):
+                        continue
+                yield Finding(path, str(number), "writing-tell",
+                              f"writing tell {match[0]!r}: {prefer} (BANNED.md)")
 
 
 IDENTIFIER_SUFFIXES = {".md", ".qmd", ".tex", ".py", ".pptx"}
@@ -903,9 +987,10 @@ def main() -> int:
             documents[path] = macros
             for member in seen:
                 expansions.setdefault(member, macros)
+        findings = []
         failures = violations(list(paths.values()), rules=rules, forbidden=args.forbid, root=args.root,
-                              sources=sources, expansions=expansions, changed=changed)
-        findings = list(identifier_findings(list(paths.values()), style=style, notices=notices,
+                              sources=sources, expansions=expansions, changed=changed, advisories=findings)
+        findings.extend(identifier_findings(list(paths.values()), style=style, notices=notices,
                                             sources=sources, expansions=expansions, styles=styles))
         repeated = defaultdict(dict)
         for path, macros in documents.items():

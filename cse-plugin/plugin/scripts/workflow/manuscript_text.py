@@ -126,7 +126,7 @@ def prepare_tex(text):
     return commands(text, prepare), macros
 
 
-def tex_visible(text, macros, math=False, prose_only=False):
+def tex_visible(text, macros, math=False, prose_only=False, hide_literals=False):
     """Project common printed commands while retaining wrapped source lines."""
     text = hide(r"\\begin\{(" + EQUATION_ENV + r")\}.*?\\end\{\1\}", text, re.S)
     # shortcut: simple macros expand up to three passes; parameterized or longer chains need a rendered read.
@@ -135,6 +135,8 @@ def tex_visible(text, macros, math=False, prose_only=False):
         if expanded == text:
             break
         text = expanded
+    if hide_literals:
+        text = hide(r"``.*?''|\\begin\{(quote|quotation)\}.*?\\end\{\1\}", text, re.S)
     if not math:
         text = hide(INLINE_MATH, text)
     if prose_only:
@@ -147,7 +149,15 @@ def tex_visible(text, macros, math=False, prose_only=False):
             return end, match[0][1:] if match[0] in {r"\#", r"\_", r"\%", r"\&", r"\$"} else " "
         arguments = end
         end = options(source, end)
-        if "cite" in name.lower():
+        if hide_literals and name in {"enquote", "texttt"}:
+            if arg := group(source, end):
+                end = arg[2]
+        elif hide_literals and name == "verb":
+            if literal := re.match(r"(\S)[^\n]*?\1", source[arguments:]):
+                end = arguments + literal.end()
+        elif hide_literals and name in {"le", "leq", "ge", "geq"}:
+            return end, "≤" if name.startswith("le") else "≥"
+        elif "cite" in name.lower():
             note = group(source, arguments, "[", "]")
             last = note
             while last and (following := group(source, last[2], "[", "]")):

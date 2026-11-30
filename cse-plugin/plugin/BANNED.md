@@ -16,6 +16,8 @@ meaning.
 
 ## Current entries
 
+Writing-tell advisories draw on KalarisLabs' [unslop-academic-writing](https://github.com/KalarisLabs/research-agent-skills/tree/28c7166/skills/unslop-academic-writing) (MIT).
+
 | Avoid when used vaguely | Use instead |
 |---|---|
 | `artifact` | The actual file, result table, figure, or document name |
@@ -34,6 +36,23 @@ meaning.
 | `production-ready` | The actual deployment, validation state, and limitations |
 | `future-proof` | The supported versions, assumptions, and upgrade condition |
 | `seamless` | The actual transition, state change, or error behavior |
+| `delve` into a topic (advisory) | State what you measured, compared, or examined. |
+| Figurative tapestry, landscape, or realm, such as `a rich tapestry of`, `ever-evolving landscape`, or `in the realm of` (advisory) | Name the system, field, or components. |
+| `plays a pivotal role`, `underscores the importance of`, `sheds light on`, or `paves the way` (advisory) | State the mechanism, consequence, finding, or enabled step. |
+| Decorative leverage, harness, unlock, or empower, such as `harness the power of` or `unlock the potential of` (advisory) | State what you used or what the result enables. |
+| Promotional showcase, boast, or garner | State what the evidence shows, what the material has, or what was received. |
+| `myriad` or `plethora` (advisory) | Give the count or name the members. |
+| Vague multifaceted, holistic, or meticulous | Name the factors, scope, or procedure. |
+| `groundbreaking`, `revolutionary`, `cutting-edge`, `paradigm shift`, or unsubstantiated unprecedented (advisory) | State what changed and give the comparison that supports it. |
+| `it is important to note that`, `it is worth noting that`, or `it should be noted that` (advisory) | Delete the lead-in. |
+| `significant` or `significantly` for emphasis (advisory) | Give the magnitude, or report the test and statistic for a statistical claim. |
+| Chat residue such as `Certainly!`, `I hope this helps`, or `Here is a revised version` (advisory) | Delete it. |
+| Stacked hedges such as `may potentially` (advisory) | Keep one hedge that fits the evidence. |
+| `not only … but also` (advisory) | State both points directly. |
+| Sentence-initial `Moreover`, `Furthermore`, or `Additionally` (advisory) | Delete the opener or state how the sentences relate. |
+
+The checker reports advisory rows where the pattern is specific enough to
+detect; uncoded examples require editorial judgment.
 
 ## Naming test
 

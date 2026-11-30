@@ -130,8 +130,9 @@ when the data and code are available. See the [heater operating-cost example](wr
   itself, and its paper as well, never the paper in its place.
 - **AI disclosure belongs to the authors:** whether and where AI use is disclosed follows the venue. An agent
   records what it drafted and leaves the declaration for the authors to confirm.
-- **Every reference is real** (Elsevier generative-AI policy): each reference is checked to exist before
-  submission, because generated references can be fabricated. AI-made figures are disclosed in their captions.
+- **Every reference is real** (Elsevier generative-AI policy): before submission, confirm that each resolved
+  record is the cited work and account for any corrections or retractions that affect the claim.
+  AI-made figures are disclosed in their captions.
 
 ## Shared article requirements
 
