@@ -1,0 +1,4 @@
+interface:
+  display_name: "PSE: Rendering — TikZ"
+  short_description: "Draw LaTeX-native diagrams and data plots"
+  default_prompt: "Use $pse:tikz to create a LaTeX-native scientific diagram or table-driven PGFPlots plot."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "PSE: Rendering — Plot"
+  short_description: "Plot retained model, data, and uncertainty"
+  default_prompt: "Use $pse:plot to create a clear model-versus-data figure for this result."

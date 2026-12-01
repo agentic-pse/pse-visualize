@@ -1,0 +1,23 @@
+\begin{tikzpicture}[node distance=10mm and 13mm]
+  \node[pse source] (qmd) {Quarto source\\\texttt{.qmd}};
+  \node[pse engine,right=of qmd] (pandoc) {Pandoc\\document model};
+  \node[pse engine,right=of pandoc] (latex) {LuaLaTeX\\engine};
+  \node[pse output,above right=7mm and 11.5mm of latex] (article) {Article PDF\\deep reference};
+  \node[pse output,below right=7mm and 11.5mm of latex] (beamer) {Beamer PDF\\visual tour};
+
+  \node[pse source,below=15mm of qmd] (data) {Retained CSV\\values + units};
+  \node[pse source,below=15mm of pandoc] (figures) {TikZ / PGFPlots\\figure sources};
+  \node[pse source,below=15mm of latex] (headers) {Profile headers\\packages + styles};
+
+  \draw[pse flow] (qmd) -- (pandoc);
+  \draw[pse flow] (pandoc) -- (latex);
+  \draw[pse flow] (latex) -- (article);
+  \draw[pse flow] (latex) -- (beamer);
+  \draw[pse flow] (data) -- (figures);
+  \draw[pse flow] (figures) -- (headers);
+  \draw[pse flow] (headers) -- (latex);
+
+  \node[pse note,below=3mm of data] {scientific result layer};
+  \node[pse note,below=3mm of figures] {visual encoding layer};
+  \node[pse note,below=3mm of headers] {document profile layer};
+\end{tikzpicture}

@@ -1,0 +1,114 @@
+% Shared notation and figure layer. Quarto remains responsible for document
+% structure, citations, cross-references, and code-block highlighting.
+\usepackage{fontspec}
+\usepackage{mathtools}
+\usepackage{unicode-math}
+\usepackage{derivative}
+\usepackage{microtype}
+\usepackage{siunitx}
+\usepackage[version=4]{mhchem}
+\usepackage{chemfig}
+\usepackage{chemnum}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\usepackage{longtable}
+\usepackage{nicematrix}
+\usepackage{cancel}
+\usepackage{pgfplotstable}
+\usepackage{adjustbox}
+\usepackage{tikz}
+\usetikzlibrary{
+  arrows.meta,
+  positioning,
+  calc,
+  fit,
+  backgrounds,
+  matrix,
+  intersections,
+  decorations.markings,
+  patterns.meta,
+  shapes.geometric,
+  ext.positioning-plus,
+  ext.paths.ortho,
+  ext.node-families,
+  ext.layers,
+  ext.arrows-plus,
+  ext.paths.arcto,
+  tikzmark
+}
+\tikzextset{layers/patch=node}
+\usepackage{circuitikz}
+\usepackage{forest}
+\usepackage{chemplants}
+\usepackage{chempid}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{
+  groupplots,
+  fillbetween,
+  ternary,
+  statistics,
+  colormaps,
+  polar,
+  patchplots
+}
+
+\sisetup{
+  detect-all,
+  separate-uncertainty=true,
+  range-phrase=--,
+  range-units=single
+}
+\DeclareSIUnit\barunit{bar}
+\DeclareSIUnit\kmol{kmol}
+
+\definecolor{pseBlue}{HTML}{0072B2}
+\definecolor{pseOrange}{HTML}{D55E00}
+\definecolor{pseGreen}{HTML}{009E73}
+\definecolor{psePurple}{HTML}{CC79A7}
+\definecolor{pseGold}{HTML}{E69F00}
+\definecolor{pseSky}{HTML}{56B4E9}
+\definecolor{pseAlert}{HTML}{AD003D}
+\definecolor{pseInk}{HTML}{1F2933}
+\definecolor{psePaper}{HTML}{F6F8FA}
+
+\tikzset{
+  pse tool/.style={
+    draw=pseInk,
+    rounded corners=2pt,
+    fill=white,
+    align=center,
+    minimum height=9mm,
+    minimum width=25mm,
+    inner sep=3pt
+  },
+  pse source/.style={pse tool,fill=pseSky!18},
+  pse engine/.style={pse tool,fill=pseGold!22},
+  pse output/.style={pse tool,fill=pseGreen!18},
+  pse flow/.style={-{Latex[length=2.2mm]},thick,pseInk},
+  pse stream/.style={-{Latex[length=2mm]},very thick,pseBlue},
+  pse signal/.style={-{Latex[length=1.8mm]},densely dashed,pseOrange},
+  pse note/.style={font=\scriptsize,align=center,text=pseInk},
+  pse panel frame/.style={
+    draw=pseSky,
+    fill=pseSky!7,
+    rounded corners=2pt,
+    inner sep=3mm
+  },
+  pse panel caption/.style={pse note}
+}
+
+\pgfplotsset{
+  pse axis/.style={
+    width=0.46\linewidth,
+    height=0.31\linewidth,
+    grid=major,
+    tick align=outside,
+    legend style={draw=none,fill=none,font=\scriptsize},
+    label style={font=\small},
+    tick label style={font=\scriptsize}
+  },
+  pse model/.style={very thick,pseBlue,no marks},
+  pse data/.style={only marks,mark=o,mark size=2.2pt,pseOrange},
+  pse uncertainty/.style={draw=none,fill=pseSky,fill opacity=0.28}
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "PSE: Rendering — Quarto"
+  short_description: "Render shared scientific source to multiple formats"
+  default_prompt: "Use $pse:quarto to manage and render this scientific document."

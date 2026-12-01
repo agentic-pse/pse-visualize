@@ -1,0 +1,39 @@
+% PSE semantic figure styles. Load after tikz and pgfplots.
+\definecolor{pseBlue}{HTML}{0072B2}
+\definecolor{pseOrange}{HTML}{D55E00}
+\definecolor{pseGreen}{HTML}{009E73}
+\definecolor{psePurple}{HTML}{CC79A7}
+\definecolor{pseGold}{HTML}{E69F00}
+\definecolor{pseSky}{HTML}{56B4E9}
+
+\tikzset{
+  pse node/.style={
+    draw,
+    rounded corners=2pt,
+    align=center,
+    minimum width=25mm,
+    minimum height=9mm,
+    inner sep=3pt,
+  },
+  pse arrow/.style={-{Latex[length=2mm]}, thick},
+  pse panel frame/.style={
+    draw=pseSky,
+    fill=pseSky!7,
+    rounded corners=2pt,
+    inner sep=3mm,
+  },
+  pse panel caption/.style={font=\scriptsize, align=center},
+}
+
+\pgfplotsset{
+  pse axis/.style={
+    width=0.86\linewidth,
+    grid=both,
+    tick align=outside,
+    legend style={draw=none, fill=none},
+  },
+  pse model/.style={very thick, pseBlue, no marks},
+  pse data/.style={only marks, mark=o, mark size=2.2pt, pseOrange},
+  pse reference/.style={only marks, mark=x, mark size=2.5pt, pseGreen},
+  pse uncertainty/.style={draw=none, fill=pseSky, fill opacity=0.24},
+}
