@@ -3,4 +3,6 @@
   aqueous-stream, organic-stream, gas-stream, utility-stream,
   packed-column, mixer-settler, stirred-tank, cake-filter,
   precipitation-tank, evaporator, crystallizer,
+  heat-exchanger, flash-drum, distillation-column, reactor,
+  pump, compressor, valve, mixer, splitter,
 )

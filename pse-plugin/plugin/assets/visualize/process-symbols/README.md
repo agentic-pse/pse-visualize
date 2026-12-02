@@ -39,6 +39,13 @@ Commit the figure's `.typ` and vector `.pdf` together. Include the PDF with
 `\includegraphics[width=\linewidth]{process.pdf}` from a LaTeX document using
 `graphicx`.
 
+## Available symbols
+
+- **Core chemical engineering units:** `heat-exchanger` (`inlet`, `outlet`, `utility-in`, `utility-out`), `flash-drum` (`feed`, `vapor`, `liquid`), `distillation-column` (`feed`, `distillate`, `bottoms`), `reactor` (`inlet`, `outlet`), `pump` (`inlet`, `outlet`), `compressor` (`inlet`, `outlet`), `valve` (`inlet`, `outlet`), `mixer` (`inlet-1`, `inlet-2`, `outlet`), and `splitter` (`inlet`, `outlet-1`, `outlet-2`).
+- **Columns, extraction, and solids units:** `packed-column`, `mixer-settler`, `stirred-tank`, `cake-filter`, `precipitation-tank`, `evaporator`, and `crystallizer`.
+
+See [gallery.pdf](gallery.pdf) for every port position and anchor name.
+
 ## Figure style
 
 - Use `flowsheet` for 8.5 pt Latin Modern Roman text and Latin Modern Math.

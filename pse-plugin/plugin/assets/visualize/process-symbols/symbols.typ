@@ -133,3 +133,119 @@
   anchor("outlet", (15, 0))
   anchor("purge-outlet", (9, 13))
 })
+
+#let heat-exchanger(at, name) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  circle((0, 0), radius: 13, stroke: shell, fill: vessel-fill)
+  line((-13, 0), (-7.5, 0), (-4.5, 5), (0, -5), (4.5, 5), (7.5, 0), (13, 0),
+       stroke: shell)
+  anchor("inlet", (-13, 0))
+  anchor("outlet", (13, 0))
+  anchor("utility-in", (0, -13))
+  anchor("utility-out", (0, 13))
+})
+
+#let flash-drum(at, name) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  rect((-11, -18), (11, 18), radius: (rest: (11, 6)), stroke: shell, fill: vessel-fill)
+  line((-10.5, -4), (10.5, -4), stroke: detail)
+  line((-9.5, 8), (9.5, 8), stroke: (paint: rgb("#697680"), thickness: 0.5pt, dash: (2pt, 1.5pt)))
+  anchor("feed", (-11, 0))
+  anchor("vapor", (0, 18))
+  anchor("liquid", (0, -18))
+})
+
+#let distillation-column(at, name) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  // Overhead condenser loop and bottoms reboiler loop
+  line((0, 34), (0, 39), (23, 39), (23, 32.5), stroke: detail)
+  line((17.5, 27), (12, 27), stroke: detail)
+  line((0, -34), (0, -39), (23, -39), (23, -32.5), stroke: detail)
+  line((17.5, -27), (12, -27), stroke: detail)
+  // Column shell and alternating-downcomer trays
+  rect((-12, -34), (12, 34), radius: (rest: (12, 7)), stroke: shell, fill: vessel-fill)
+  for (index, y) in (-20, -10, 0, 10, 20).enumerate() {
+    if calc.rem(index, 2) == 0 {
+      line((-11.5, y), (7.5, y), stroke: detail)
+    } else {
+      line((-7.5, y), (11.5, y), stroke: detail)
+    }
+  }
+  // Overhead condenser and bottoms reboiler
+  circle((23, 27), radius: 5.5, stroke: shell, fill: vessel-fill)
+  line((19, 27), (21, 29.2), (25, 24.8), (27, 27), stroke: detail)
+  circle((23, -27), radius: 5.5, stroke: shell, fill: vessel-fill)
+  line((19, -27), (21, -24.8), (25, -29.2), (27, -27), stroke: detail)
+  anchor("feed", (-12, 0))
+  anchor("distillate", (28.5, 27))
+  anchor("bottoms", (28.5, -27))
+})
+
+#let reactor(at, name) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  rect((-18, -10), (18, 10), radius: (rest: (6, 10)), stroke: shell, fill: vessel-fill)
+  line((-10, -9.5), (-10, 9.5), stroke: detail)
+  line((10, -9.5), (10, 9.5), stroke: detail)
+  line((-10, -9.5), (10, 9.5), stroke: detail)
+  line((-10, 9.5), (10, -9.5), stroke: detail)
+  anchor("inlet", (-18, 0))
+  anchor("outlet", (18, 0))
+})
+
+#let pump(at, name) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  line((-7, -12.5), (7, -12.5), (4.5, -7), (-4.5, -7),
+       close: true, stroke: shell, fill: vessel-fill)
+  circle((0, 0), radius: 10, stroke: shell, fill: vessel-fill)
+  line((0, 10), (12, 10), (12, 4), (9.17, 4), (0, 4),
+       close: true, stroke: none, fill: vessel-fill)
+  line((0, 10), (12, 10), (12, 4), (9.17, 4), stroke: shell)
+  anchor("inlet", (-10, 0))
+  anchor("outlet", (12, 7))
+})
+
+#let compressor(at, name) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  line((-13, -11), (13, -6.5), (13, 6.5), (-13, 11),
+       close: true, stroke: shell, fill: vessel-fill)
+  anchor("inlet", (-13, 0))
+  anchor("outlet", (13, 0))
+})
+
+#let valve(at, name) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  line((0, 0), (0, 7), stroke: shell)
+  arc((4.5, 7), start: 0deg, stop: 180deg, radius: 4.5, mode: "CLOSE",
+      stroke: shell, fill: vessel-fill)
+  line((-9, -6), (-9, 6), (0, 0), close: true, stroke: shell, fill: vessel-fill)
+  line((9, -6), (9, 6), (0, 0), close: true, stroke: shell, fill: vessel-fill)
+  anchor("inlet", (-9, 0))
+  anchor("outlet", (9, 0))
+})
+
+#let mixer(at, name) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  circle((0, 0), radius: 7, stroke: shell, fill: vessel-fill)
+  content((0, 0), text(size: 7pt, weight: "bold")[M])
+  anchor("inlet-1", (-7, 0))
+  anchor("inlet-2", (0, 7))
+  anchor("outlet", (7, 0))
+})
+
+#let splitter(at, name) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  circle((0, 0), radius: 7, stroke: shell, fill: vessel-fill)
+  content((0, 0), text(size: 7pt, weight: "bold")[S])
+  anchor("inlet", (-7, 0))
+  anchor("outlet-1", (7, 0))
+  anchor("outlet-2", (0, -7))
+})
