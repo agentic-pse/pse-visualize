@@ -7,7 +7,7 @@ metadata:
   pse-tags: "quarto-pipeline, latex-toolbox"
   pse-routing:
     direct: [rendering-guide]
-    conditional: [latex-packages, latex-layout-and-qa, latex-article-profiles, scientific-writing, manuscript-review, quarto-execution, latex-figures]
+    conditional: [latex-packages, latex-layout-and-qa, latex-article-profiles, scientific-writing, manuscript-review, quarto-execution, latex-figures, operating-model]
 ---
 
 # LaTeX document workflow

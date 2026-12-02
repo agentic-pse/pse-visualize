@@ -12,7 +12,13 @@ metadata:
 
 # Plotting tool
 
-Read first: [rendering-guide](../../references/visualize/rendering-guide.md), [plotting](../../references/visualize/plotting.md).
+Read first: [rendering-guide](../../references/visualize/rendering-guide.md#plotting-and-figure-basics), [plotting](../../references/visualize/plotting.md).
+
+For a standalone CSV or exploratory plot, read only the top
+[plotting and figure basics](../../references/visualize/rendering-guide.md#plotting-and-figure-basics)
+section and [plotting](../../references/visualize/plotting.md); skip
+[manuscript and deck release checks](../../references/visualize/rendering-guide.md#manuscript-and-deck-release-checks)
+unless the figure belongs to a manuscript or slide deck.
 
 Inherit core scientific, numerical,
 project, and language decisions. Activate [latex-figures](../../references/visualize/latex-figures.md) only for a

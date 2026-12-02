@@ -1,19 +1,27 @@
 # Rendering guide
 
+## Plotting and figure basics
+
 Rendering skills consume retained values and selected document sources. They
 do not run scientific models, mutate retained results, or decide scientific
 claim support.
+
+Report the actual renderer, source paths, outputs, checks, warnings, and
+limitations. A missing renderer is a specific capability error with the
+setup step needed to resolve it.
+
+For standalone CSV or exploratory plots, stop after this section and follow
+[plotting](plotting.md). Activate the release checks below only for manuscript
+or slide-deck deliverables and their associated figures.
+
+## Manuscript and deck release checks
 
 For manuscript/deck sources and associated figures, follow the
 [standing editorial decision protocol](../workflow/writing-editorial.md#standing-editorial-decisions)
 before editing; build-only invocations read applicable decisions without
 inventing or rewriting them.
 
-Report the actual renderer, source paths, outputs, checks, warnings, and
-limitations. A missing renderer is a specific capability error with the
-setup step needed to resolve it.
-
-## Release build verification
+### Release build verification
 
 A release is a manuscript/deck and its configured companions handed back as
 current or ready for use, not a software tag. Label requested partial previews

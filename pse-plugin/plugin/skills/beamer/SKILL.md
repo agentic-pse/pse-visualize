@@ -33,7 +33,7 @@ explains a relation. Design shared figures at the narrower placement and use
 For release completion, follow
 [release build verification](../../references/visualize/rendering-guide.md#release-build-verification)
 and [frame-by-frame visual QA](../../references/visualize/latex-layout-and-qa.md#release-sequence).
-Material changes return to core PSE Review; successful rendering is not Review Pass.
+Material changes return to core PSE Review; successful rendering is not a Supported review verdict.
 
 For source, figure, and deck identifier advisories, follow the shared
 [reader-facing identifier check](../../references/workflow/writing-editorial.md#reader-facing-identifiers).
