@@ -722,6 +722,36 @@ HEDGE = re.compile(r"\b(?:however|nevertheless|only|may|might|could|subject to|e
 # Review coverage terms in abstracts and conclusions, where they can broaden the headline claim.
 CERTAINTY = re.compile(r"\b(?:every|all|confirmed|verified)\b", re.I)
 CONCLUSIONS = re.compile(r"(?i)^(?:(?:summary|discussion) and )?conclusions?\b")
+CLAIM_CITATION = re.compile(
+    r"\\(?:[A-Za-z]*cite[A-Za-z]*)\*?(?:\s*\[[^\]]*\])*\s*\{[^}]+\}"
+    r"|\[[^\]\n]*@[\w:.-]+[^\]\n]*\]"
+    r"|\[\d+(?:\s*[,–-]\s*\d+)*\](?!\()"
+)
+CLAIM_REFERENCE = re.compile(
+    r"\\(?:eq|page|auto|c|C|name|v|V)?ref\*?\s*\{[^}]+\}"
+    r"|(?<![\w.])@(?:eq|fig|tbl|sec|app|lst)-[\w-]+"
+    r"|\b(?:Eqs?\.?|Equations?|Figs?\.?|Figures?|Tables?|Tbls?\.?|Tabs?\.?|Sections?|Secs?\.?|"
+    r"Appendices|Appendix|Supplement(?:ary)?)\s*(?:~?\s*\(?[A-Z]?\d+|§\s*\d+|\\(?:eq|c|C|auto)?ref)"
+    r"|§\s*\d+",
+    re.I,
+)
+
+
+def _raw_paragraph_text(passage: Passage, cache: dict[Path, list[str]]) -> str:
+    lines = cache.get(passage.path)
+    if lines is None:
+        try:
+            lines = passage.path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError):
+            lines = []
+        cache[passage.path] = lines
+    chunk = "\n".join(lines[max(0, passage.line - 1) : passage.end])
+    suffix = passage.path.suffix.lower()
+    if suffix == ".tex":
+        chunk = re.sub(r"(?<!\\)%[^\n]*", "", chunk)
+    elif suffix in {".md", ".qmd"}:
+        chunk = re.sub(r"<!--.*?-->", "", chunk, flags=re.S)
+    return chunk
 
 
 @dataclass(frozen=True)
@@ -794,10 +824,12 @@ def markdown_passages(path):
         previous = number
 
 
-def manuscript_findings(events, roles, styles, repeated):
+def manuscript_findings(events, roles, styles, repeated, *, claims=False, raw_cache=None):
     abstract = None
     section_end = None
     conclusions = False
+    if raw_cache is None:
+        raw_cache = {}
     ending = lambda sentence: sentence.finding(
         "caveat-ending", "caveat ending: read the final sentence against the main finding",
         WRITING + "emphasis-in-proportion")
@@ -835,6 +867,18 @@ def manuscript_findings(events, roles, styles, repeated):
                 yield passage.finding("paragraph-density",
                                       f"paragraph density: {values} values in {words} words (over 6)",
                                       WRITING + "argument")
+            if claims and words >= 40 and not NUMERIC_VALUE.search(passage.text):
+                raw_chunk = _raw_paragraph_text(passage, raw_cache)
+                if (
+                    not CLAIM_CITATION.search(raw_chunk)
+                    and not CLAIM_REFERENCE.search(raw_chunk)
+                    and not CLAIM_REFERENCE.search(passage.text)
+                ):
+                    yield passage.finding(
+                        "unanchored-claim",
+                        f"unanchored prose paragraph ({words} words): zero numbers, citations, or equation/figure/table/section references",
+                        WRITING + "evidence-guard",
+                    )
             if abstract is not None:
                 abstract.append(passage)
         sentences = list(passage.sentences())
@@ -927,6 +971,7 @@ def main() -> int:
     parser.add_argument("--config", type=Path)
     parser.add_argument("--since", metavar="REV", help="report findings on lines changed since REV")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="project root containing GLOSSARY.md or GLOSSARY-MAP.md")
+    parser.add_argument("--claims", action="store_true", help="advisory check for prose paragraphs >= 40 words lacking numbers, citations, or references")
     parser.add_argument("--summary-json", action="store_true", help="print only the summary counts as JSON")
     args = parser.parse_args()
 
@@ -995,11 +1040,14 @@ def main() -> int:
         findings.extend(identifier_findings(list(paths.values()), style=style, notices=notices,
                                             sources=sources, expansions=expansions, styles=styles))
         repeated = defaultdict(dict)
+        raw_cache: dict[Path, list[str]] = {}
         for path, macros in documents.items():
-            findings.extend(manuscript_findings(tex_passages(path, sources, paths, macros), roles, styles, repeated))
+            findings.extend(manuscript_findings(tex_passages(path, sources, paths, macros), roles, styles, repeated,
+                                                claims=args.claims, raw_cache=raw_cache))
         for path in paths.values():
             if path.suffix.lower() in {".md", ".qmd"} and path.resolve() != style.path.resolve():
-                findings.extend(manuscript_findings(markdown_passages(path), roles, styles, repeated))
+                findings.extend(manuscript_findings(markdown_passages(path), roles, styles, repeated,
+                                                    claims=args.claims, raw_cache=raw_cache))
         for occurrences in repeated.values():
             if len(occurrences) >= 3:
                 for passage in occurrences.values():

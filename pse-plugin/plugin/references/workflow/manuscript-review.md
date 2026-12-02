@@ -14,6 +14,16 @@ Pass `--check` to verify whether the committed snapshot matches the export witho
 
 If Companion is unavailable, a committed bibliography snapshot remains a read-only reproducibility input for already approved sources. Report that no refresh occurred, and stop for new or changed source metadata until the authority is available. Manuscript sources live under `docs/scientific/latex/` and resolve the snapshot by a portable relative path.
 
+For software packages, archived deposits, and dataset records not managed in Zotero, keep a sibling `software_references.bib` beside the read-only `references.bib` snapshot rather than editing `references.bib` by hand.
+
+To verify BibTeX entries independently of Zotero Companion before submission, run:
+
+```bash
+python3 <plugin>/scripts/sources/verify_citations.py docs/scientific/latex/references.bib [--annotate] [--json]
+```
+
+The verifier queries Crossref, DataCite, OpenAlex, and arXiv, checks title, first-author surname, and publication year rather than trusting HTTP 200 alone, and flags retracted works (`0` all verified, `1` mismatch, retracted, or unverified, `2` usage or lookup error). Passing `--annotate` idempotently inserts `% UNVERIFIED (...)`, `% RETRACTED (...)`, or `% MISMATCH (...)` comments above flagged entries without mutating entry bodies.
+
 ## Standing editorial decisions
 
 Before manuscript or deck work, discover existing project guidance. Create a named section in `docs/scientific/writing/STYLE.md` when the document has its first standing editorial decision to record. Keep one section per manuscript or deck, identified by repository-relative authoritative source, supplement, and associated figure paths, and keep project-wide choices outside document sections. If an established framing brief such as `FRAMING.md` owns those choices, put its pointer in the `STYLE.md` section and read that brief. Dated revision reports and the current draft are not automatically standing owner instructions.
@@ -131,6 +141,10 @@ Bind the conclusion to the reviewed revision. Changed claims, citations, sources
 Apply the project's structural and rendering checks at this checkpoint, using [inspectable paragraphs and sentences](../visualize/latex-layout-and-qa.md#make-paragraphs-and-sentences-inspectable) and the [final log check](../visualize/latex-layout-and-qa.md#release-sequence) for [mechanical correctness](../visualize/latex-layout-and-qa.md#manuscript-writing-and-source-organization).
 
 At this checkpoint, require [editorial compliance](#editorial-compliance) and Review's [reference-coverage result](#manuscript-reference-coverage) for the same source revision as Prose. Judge sentence links by [reader expectations](scientific-writing.md#scientific-prose).
+
+### Fresh-reader test
+
+Before submission, run a fresh-reader test: hand the assembled draft (without prior task context, internal notes, or run logs) to a fresh reader or independent reviewer to read from title to conclusions. Flag every undefined symbol or acronym, missing unit or composition basis, implicit assumption, and logical leap between equations, figures, tables, and conclusions. Fix each gap in the manuscript itself before submission rather than relying on author memory.
 
 Prose performs one agent-led cohesion inspection when the user asks for a final check, before submission or a named publication handoff. A material change to central claims, the abstract, conclusion, section order, or argument spine invalidates the previous final Prose inspection and requires an updated inspection at the next final checkpoint. Ordinary wording, citation, formatting, and local clarity edits do not trigger it or block a routine build.
 

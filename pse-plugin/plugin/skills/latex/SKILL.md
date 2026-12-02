@@ -37,6 +37,7 @@ retained data authority and one interpretation. Apply [latex-layout-and-qa](../.
 the complete output at intended size.
 
 For manuscript release completion, follow
-[release build verification](../../references/visualize/rendering-guide.md#release-build-verification).
+[release build verification](../../references/visualize/rendering-guide.md#release-build-verification)
+and run `python3 <plugin>/scripts/visualize/submission_preflight.py <submission-dir-or-tex>` (add `--double-blind` for anonymous venues) before journal or arXiv upload.
 Follow the [rendering handoff](../../references/workflow/operating-model.md#decision-frontier-handoff-and-reference-reuse)
 for reporting commands and returning material outputs to Review.

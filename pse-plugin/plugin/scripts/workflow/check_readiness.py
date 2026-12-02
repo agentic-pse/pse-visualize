@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -11,6 +12,9 @@ from pathlib import Path
 
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+VISUAL_QA_TOOLS = ("pdffonts", "pdftotext", "pdftoppm", "mutool")
+LATIN_MODERN_OTF = ("lmroman10-regular.otf", "latinmodern-math.otf")
+CHEME_TEX_FILES = ("beamer.cls", "mhchem.sty")
 
 
 def doctor_status(executable: str | None) -> tuple[dict | None, str]:
@@ -49,6 +53,27 @@ def tier_state(values: list[bool]) -> str:
     return "partial" if any(values) else "unavailable"
 
 
+def python_module_available(module_name: str) -> bool:
+    return importlib.util.find_spec(module_name) is not None
+
+
+def kpsewhich_present(filename: str, kpsewhich_bin: str | None = None) -> bool:
+    exe = kpsewhich_bin if kpsewhich_bin is not None else shutil.which("kpsewhich")
+    if not exe:
+        return False
+    try:
+        result = subprocess.run(
+            [exe, filename],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and bool(result.stdout.strip())
+
+
 def latex_check() -> str:
     checker = PLUGIN_ROOT / "scripts/visualize/check-latex-toolchain.sh"
     try:
@@ -58,9 +83,16 @@ def latex_check() -> str:
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"check could not run ({exc})"
     if result.returncode == 0:
-        return "ready (PSE TinyTeX toolchain)"
+        for line in result.stdout.splitlines():
+            if line.startswith("distribution: "):
+                return f"ready ({line.removeprefix('distribution: ').strip()})"
+        return "ready (PSE LaTeX toolchain)"
     first_line = next((line.strip() for line in result.stderr.splitlines() if line.strip()), "check failed")
     return first_line.removeprefix("PSE LaTeX toolchain check failed: ")
+
+
+def _format_tool_group(missing: list[str]) -> str:
+    return "ready" if not missing else f"missing {', '.join(missing)}"
 
 
 def report() -> str:
@@ -69,10 +101,41 @@ def report() -> str:
     python_version = ".".join(map(str, sys.version_info[:3]))
     core_ready = git is not None and python_ready
 
-    quarto = shutil.which("quarto")
     lualatex = shutil.which("lualatex")
     latexmk = shutil.which("latexmk")
+    quarto = shutil.which("quarto")
+    kpsewhich = shutil.which("kpsewhich")
     snakemake = shutil.which("snakemake")
+    typst = shutil.which("typst")
+
+    # Separate plain LaTeX from Quarto/Beamer/ChemE and optional Snakemake automation.
+    plain_latex_state = tier_state([lualatex is not None, latexmk is not None])
+    cheme_missing = (
+        ["kpsewhich"]
+        if not kpsewhich
+        else [name for name in CHEME_TEX_FILES if not kpsewhich_present(name, kpsewhich)]
+    )
+    latex_status = latex_check()
+    quarto_cheme_state = tier_state(
+        [quarto is not None, not cheme_missing and latex_status.startswith("ready ")]
+    )
+
+    # Actual runtime dependencies of shipped visualization & QA skills.
+    matplotlib_ready = python_module_available("matplotlib")
+    cv2_ready = python_module_available("cv2")
+    qa_missing = [tool for tool in VISUAL_QA_TOOLS if shutil.which(tool) is None]
+    qa_ready = not qa_missing
+    lm_otf_missing = (
+        ["kpsewhich"]
+        if not kpsewhich
+        else [font for font in LATIN_MODERN_OTF if not kpsewhich_present(font, kpsewhich)]
+    )
+    flowsheet_missing = ([*(() if typst else ("typst",)), *lm_otf_missing])
+    flowsheet_ready = not flowsheet_missing
+    visuals_state = tier_state([matplotlib_ready, cv2_ready, qa_ready, flowsheet_ready])
+
+    workflow_auto_state = "ready" if snakemake is not None else "unavailable"
+
     zotero, doctor_error = doctor_status(shutil.which("pse-zotero"))
     readiness = zotero.get("readiness") if zotero else None
     zotero_identified = bool(zotero and zotero.get("identity", {}).get("package", {}).get("name") == "pse-zotero")
@@ -83,9 +146,6 @@ def report() -> str:
     )
     mathpix_entry = readiness.get("mathpix", {}) if isinstance(readiness, dict) else {}
     mathpix_ready = bool(zotero_identified and isinstance(mathpix_entry, dict) and mathpix_entry.get("ready") is True)
-    latex_status = latex_check()
-    documents_state = tier_state([quarto is not None, lualatex is not None and latexmk is not None
-                                 and latex_status.startswith("ready "), snakemake is not None])
     sources_state = tier_state([zotero_ready, mathpix_ready])
 
     lines = [
@@ -95,17 +155,27 @@ def report() -> str:
         f"  Python: {python_version} ({'supported' if python_ready else 'Python 3.11 or newer required'})",
         "  Skills: pse:setup, pse:design, pse:build, pse:analyze, pse:review",
         "  Numerical runs also need the repository's selected solver and dependencies.",
-        f"Documents — {documents_state}",
-        f"  Quarto: {'present' if quarto else 'missing'}; used by pse:quarto and manuscript rendering",
+        f"Documents (Plain LaTeX) — {plain_latex_state}",
         f"  LuaLaTeX: {'present' if lualatex else 'missing'}",
         f"  latexmk: {'present' if latexmk else 'missing'}",
+        "  Skills: pse:latex, pse:tikz",
+        f"Documents (Quarto / Beamer / ChemE) — {quarto_cheme_state}",
+        f"  Quarto: {'present' if quarto else 'missing'}; used by pse:quarto and manuscript rendering",
+        f"  Beamer / ChemE packages (beamer.cls, mhchem.sty): {_format_tool_group(cheme_missing)}",
         f"  LaTeX toolchain check: {latex_status}",
-        f"  Snakemake: {'present' if snakemake else 'missing'}; used by optional Snakemake workflows in pse:setup and pse:analyze",
-        "  LaTeX document skills: pse:latex, pse:beamer, pse:tikz",
+        "  Skills: pse:quarto, pse:beamer, pse:tikz",
+        f"Visuals & QA — {visuals_state}",
+        f"  matplotlib (pse:plot): {'present' if matplotlib_ready else 'missing'}",
+        f"  cv2 / OpenCV (pse:digitize): {'present' if cv2_ready else 'missing'}",
+        f"  PDF visual QA (pdffonts, pdftotext, pdftoppm, mutool; latex_visual_qa.py): {_format_tool_group(qa_missing)}",
+        f"  Flowsheet Typst & Latin Modern OTF (typst, lmroman10-regular.otf, latinmodern-math.otf; pse:flowsheet): {_format_tool_group(flowsheet_missing)}",
+        f"Workflow automation (optional) — {workflow_auto_state}",
+        f"  Snakemake: {'present' if snakemake else 'missing'}; optional workflow automation for pse:setup and pse:analyze",
         f"Sources — {sources_state}",
     ]
     if zotero is None:
         lines.append(f"  Zotero companion: unavailable ({doctor_error})")
+        lines.append("  Standalone citation verifier: verify_citations.py (zero-dependency stdlib)")
         lines.append("  Source skills: pse:research, pse:zotero, pse:data")
         lines.append("  Mathpix: not checked; pse:zotero")
     else:
@@ -115,6 +185,7 @@ def report() -> str:
             lines.append("  Zotero companion: installed; read-only doctor completed")
         for key, label in (("zotero_local_api", "Zotero local API"), ("retained_corpus", "Retained corpus"), ("data", "Retained data")):
             lines.append(f"  {label}: {readiness_line(readiness, key)}")
+        lines.append("  Standalone citation verifier: verify_citations.py (zero-dependency stdlib)")
         lines.append("  Source skills: pse:research, pse:zotero, pse:data")
         if isinstance(mathpix_entry, dict) and mathpix_entry.get("ready") is True:
             mathpix_state = "ready (local mpx command and recorded consent)"

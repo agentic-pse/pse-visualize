@@ -58,7 +58,9 @@ with its record locator.
 
 ## Finish
 
-For manuscript citations, apply the [bibliography snapshot protocol](../../references/workflow/manuscript-review.md#bibliography-snapshot).
+For manuscript citations, apply the [bibliography snapshot protocol](../../references/workflow/manuscript-review.md#bibliography-snapshot)
+and verify BibTeX entries before submission with
+`python3 <plugin>/scripts/sources/verify_citations.py <references.bib>`.
 For any durable edit, run
 `python3 <plugin>/scripts/workflow/check_prose.py --root <project> <sources>`
 and handle its advisories as the [source scan procedure](../../references/workflow/manuscript-review.md#reader-facing-identifiers) says.

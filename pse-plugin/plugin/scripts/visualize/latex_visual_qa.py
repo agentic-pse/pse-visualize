@@ -11,13 +11,37 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
+
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - optional for --tex mode
+    np = None
 
 
 PROFILES = {
-    "article": {"edge_margin": 12.0, "minimum_gap": 1.5, "graphic_gap": 0.75},
-    "beamer": {"edge_margin": 1.0, "minimum_gap": 2.0, "graphic_gap": 0.75},
-    "standalone": {"edge_margin": 3.0, "minimum_gap": 1.0, "graphic_gap": 0.75},
+    "article": {
+        "edge_margin": 12.0,
+        "minimum_gap": 1.5,
+        "graphic_gap": 0.75,
+        "min_image_dpi": 250,
+        "min_contrast_ratio": 3.0,
+    },
+    "beamer": {
+        "edge_margin": 1.0,
+        "minimum_gap": 2.0,
+        "graphic_gap": 0.75,
+        "min_image_dpi": 150,
+        "min_contrast_ratio": 3.0,
+    },
+    "standalone": {
+        "edge_margin": 3.0,
+        "minimum_gap": 1.0,
+        "graphic_gap": 0.75,
+        "min_image_dpi": 250,
+        "min_contrast_ratio": 3.0,
+    },
 }
 
 
@@ -343,6 +367,180 @@ def render_pages(pdf: Path, root: Path, pdftoppm: str, dpi: int) -> dict[str, li
     return rendered
 
 
+def parse_pdfimages_list(output: str) -> list[dict]:
+    """Parse `pdfimages -list` tabular output into embedded raster records."""
+    images: list[dict] = []
+    for raw_line in output.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith(("page ", "---")):
+            continue
+        parts = line.split()
+        if len(parts) < 14:
+            continue
+        if parts[2] != "image":
+            continue
+        try:
+            page = int(parts[0])
+            num = int(parts[1])
+            width = int(parts[3])
+            height = int(parts[4])
+            x_ppi = float(parts[-4])
+            y_ppi = float(parts[-3])
+        except ValueError:
+            continue
+        images.append(
+            {
+                "page": page,
+                "image_num": num,
+                "width_px": width,
+                "height_px": height,
+                "x_ppi": x_ppi,
+                "y_ppi": y_ppi,
+            }
+        )
+    return images
+
+
+def inspect_embedded_images(pdf: Path, pdfimages: str, min_dpi: int) -> list[dict]:
+    """Flag embedded raster images whose effective DPI falls below the profile floor."""
+    result = command(pdfimages, "-list", str(pdf))
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or "pdfimages -list failed")
+    issues: list[dict] = []
+    for record in parse_pdfimages_list(result.stdout):
+        effective_dpi = min(record["x_ppi"], record["y_ppi"])
+        if effective_dpi < min_dpi:
+            issues.append(
+                {
+                    "severity": "warning",
+                    "code": "low_dpi_image",
+                    "page": record["page"],
+                    "image_num": record["image_num"],
+                    "x_ppi": round(record["x_ppi"], 1),
+                    "y_ppi": round(record["y_ppi"], 1),
+                    "min_dpi": min_dpi,
+                    "width_px": record["width_px"],
+                    "height_px": record["height_px"],
+                }
+            )
+    return issues
+
+
+def parse_pgm(data: bytes) -> tuple["np.ndarray", int]:
+    """Parse a binary P5 grayscale PGM buffer into a 2D NumPy array and maxval."""
+    if np is None:
+        raise RuntimeError("numpy is required for grayscale PGM contrast analysis")
+    tokens: list[bytes] = []
+    pos = 0
+    length = len(data)
+    while len(tokens) < 4 and pos < length:
+        while pos < length and data[pos] in b" \t\r\n":
+            pos += 1
+        if pos >= length:
+            break
+        if data[pos : pos + 1] == b"#":
+            nl = data.find(b"\n", pos)
+            pos = length if nl < 0 else nl + 1
+            continue
+        start = pos
+        while pos < length and data[pos] not in b" \t\r\n#":
+            pos += 1
+        tokens.append(data[start:pos])
+    if len(tokens) < 4 or tokens[0] != b"P5":
+        raise ValueError("expected binary P5 PGM header")
+    width = int(tokens[1])
+    height = int(tokens[2])
+    maxval = int(tokens[3])
+    if width <= 0 or height <= 0 or not (1 <= maxval <= 65535):
+        raise ValueError("invalid PGM dimensions or maxval")
+    # Spec allows exactly one whitespace byte separating maxval from pixel payload.
+    if pos < length and data[pos] in b" \t\r\n":
+        pos += 1
+    dtype = np.dtype("u1") if maxval < 256 else np.dtype(">u2")
+    expected_bytes = width * height * dtype.itemsize
+    payload = data[pos : pos + expected_bytes]
+    if len(payload) < expected_bytes:
+        raise ValueError("truncated PGM pixel payload")
+    array = np.frombuffer(payload, dtype=dtype).reshape((height, width))
+    return array, maxval
+
+
+def _relative_luminance(gray_01: float) -> float:
+    return gray_01 / 12.92 if gray_01 <= 0.04045 else ((gray_01 + 0.055) / 1.055) ** 2.4
+
+
+def measure_pgm_contrast(data: bytes, *, min_contrast: float = 3.0) -> dict[str, float | bool]:
+    """Measure ink-vs-background WCAG contrast ratio on a P5 grayscale PGM render."""
+    array, maxval = parse_pgm(data)
+    norm = array.astype(np.float64) / float(maxval)
+    bg_gray = float(np.median(norm))
+    diff = np.abs(norm - bg_gray)
+    # Treat pixels deviating by at least 1/255 from the median background as ink/content.
+    ink_mask = diff >= (1.0 / 255.0)
+    if int(np.count_nonzero(ink_mask)) < 10:
+        return {
+            "has_ink": False,
+            "background_gray": round(bg_gray, 4),
+            "ink_gray": round(bg_gray, 4),
+            "contrast_ratio": 1.0,
+            "low_contrast": False,
+        }
+    ink_diffs = diff[ink_mask]
+    # Use the 90th-percentile core stroke deviation so anti-aliased fringes do not skew contrast.
+    p90_diff = float(np.percentile(ink_diffs, 90))
+    ink_vals = norm[ink_mask]
+    core_mask = ink_diffs >= p90_diff * 0.99
+    ink_gray = float(np.median(ink_vals[core_mask])) if np.any(core_mask) else float(np.median(ink_vals))
+    lum_bg = _relative_luminance(bg_gray)
+    lum_ink = _relative_luminance(ink_gray)
+    lighter, darker = (lum_bg, lum_ink) if lum_bg >= lum_ink else (lum_ink, lum_bg)
+    ratio = (lighter + 0.05) / (darker + 0.05)
+    return {
+        "has_ink": True,
+        "background_gray": round(bg_gray, 4),
+        "ink_gray": round(ink_gray, 4),
+        "contrast_ratio": round(ratio, 2),
+        "low_contrast": ratio < min_contrast,
+    }
+
+
+def inspect_grayscale_contrast(
+    pdf: Path,
+    pdftoppm: str,
+    dpi: int,
+    *,
+    min_contrast: float = 3.0,
+) -> list[dict]:
+    """Render raw P5 PGM grayscale pages and flag washed-out / low-contrast pages."""
+    if np is None:
+        return []
+    issues: list[dict] = []
+    with tempfile.TemporaryDirectory(prefix="pse-pgm-") as tmp_dir:
+        prefix = Path(tmp_dir) / "page"
+        result = command(pdftoppm, "-gray", "-r", str(dpi), str(pdf), str(prefix))
+        if result.returncode:
+            raise RuntimeError(result.stderr.strip() or "pdftoppm -gray PGM render failed")
+        pgm_files = sorted(
+            Path(tmp_dir).glob("page-*.pgm"),
+            key=lambda path: int(path.stem.rsplit("-", 1)[1]),
+        )
+        for page_num, pgm_path in enumerate(pgm_files, start=1):
+            metrics = measure_pgm_contrast(pgm_path.read_bytes(), min_contrast=min_contrast)
+            if metrics["low_contrast"]:
+                issues.append(
+                    {
+                        "severity": "warning",
+                        "code": "low_grayscale_contrast",
+                        "page": page_num,
+                        "contrast_ratio": metrics["contrast_ratio"],
+                        "min_contrast_ratio": min_contrast,
+                        "background_gray": metrics["background_gray"],
+                        "ink_gray": metrics["ink_gray"],
+                    }
+                )
+    return issues
+
+
 def make_contact_sheet(pages: list[Path], output: Path, montage: str) -> None:
     if not pages:
         return
@@ -448,11 +646,28 @@ def main() -> int:
                 )
             )
         ]
+        pdfimages = shutil.which("pdfimages")
+        if pdfimages:
+            issues.extend(
+                inspect_embedded_images(
+                    arguments.pdf,
+                    pdfimages,
+                    PROFILES[arguments.profile]["min_image_dpi"],
+                )
+            )
         rendered = render_pages(
             arguments.pdf,
             arguments.output_dir / "pages",
             tools["pdftoppm"],
             arguments.dpi,
+        )
+        issues.extend(
+            inspect_grayscale_contrast(
+                arguments.pdf,
+                tools["pdftoppm"],
+                arguments.dpi,
+                min_contrast=PROFILES[arguments.profile]["min_contrast_ratio"],
+            )
         )
         if arguments.contact_sheet:
             make_contact_sheet(
