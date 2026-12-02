@@ -1,6 +1,6 @@
 ---
 name: tikz
-description: "Draw LaTeX-native TikZ diagrams or PGFPlots data plots from retained tables. Use when asked to \"draw a schematic\", \"make a TikZ diagram\", \"draw the mesh\", make \"a pgfplots figure\", or \"plot this table in LaTeX\". Python figures go to plot."
+description: "Draw LaTeX-native TikZ diagrams or PGFPlots data plots from retained tables. Use when asked to \"draw a schematic\", \"make a TikZ diagram\", \"draw the mesh\", make \"a pgfplots figure\", or \"plot this table in LaTeX\". Python figures go to plot. Flowsheets go to flowsheet."
 metadata:
   pse-kind: "tool"
   pse-family: "visualize"

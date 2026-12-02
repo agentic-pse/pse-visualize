@@ -20,7 +20,7 @@ PACKAGES = (
         "skills": (
             "audit", "setup", "research", "diagnose", "design", "build",
             "analyze", "review", "write", "prose", "zotero", "data",
-            "digitize", "plot", "tikz", "latex", "quarto", "beamer",
+            "digitize", "plot", "tikz", "flowsheet", "latex", "quarto", "beamer",
         ),
         "include": (
             ".codex-plugin", ".claude-plugin", "BANNED.md", "LICENSE", "README.md",

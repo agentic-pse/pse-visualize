@@ -1,0 +1,7 @@
+[package]
+name = "process-symbols"
+version = "0.1.0"
+entrypoint = "lib.typ"
+compiler = "0.15.1"
+description = "Shared process equipment and stream styles for engineering figures."
+exclude = ["gallery.*", "examples", "scripts"]

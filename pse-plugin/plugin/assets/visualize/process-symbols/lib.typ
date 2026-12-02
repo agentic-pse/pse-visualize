@@ -1,0 +1,6 @@
+#import "symbols.typ": (
+  draw, ink, detail, flowsheet, unit-label,
+  aqueous-stream, organic-stream, gas-stream, utility-stream,
+  packed-column, mixer-settler, stirred-tank, cake-filter,
+  precipitation-tank, evaporator, crystallizer,
+)
