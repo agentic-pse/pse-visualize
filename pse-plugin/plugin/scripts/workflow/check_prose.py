@@ -216,12 +216,13 @@ def prose_lines(text: str, *, hide_code: bool = False):
         if fence or line.lstrip().startswith((">", "%")):
             continue
         # Preserve positions so diagnostics refer to the original line.
+        # Mask inline code spans first so quotes or links inside code do not hide surrounding prose.
         # Link targets are filenames or URLs; the link text stays checked.
+        line = hide(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", line)
         line = re.sub(r"(\]\()([^)]*)", lambda m: m[1] + " " * len(m[2]), line)
         line = re.sub(r"^(\s{0,3}\[(?!\^)[^\]]+\]:)(.*)", lambda m: m[1] + " " * len(m[2]), line)
         line = re.sub(r'"[^"\n]*"|“[^”\n]*”', lambda m: " " * len(m[0]), line)
         line = re.sub(r"(?<!\w)'[^'\n]+'(?!\w)|‘[^’\n]*’", lambda m: " " * len(m[0]), line)
-        line = hide(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", line)
         yield number, line
 
 
