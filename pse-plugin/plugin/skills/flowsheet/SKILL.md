@@ -32,7 +32,11 @@ Follow the library conventions:
 
 - Wrap diagrams in `flowsheet({ ... })` for 8.5 pt Latin Modern Roman and Math.
 - Place equipment symbols with unique instance names and connect ports using
-  named CeTZ anchors (`"unit.outlet"`, `"next.inlet"`).
+  named CeTZ anchors (`"unit.outlet"`, `"next.inlet"`). Built-in units include
+  `heat-exchanger`, `flash-drum`, `distillation-column`, `reactor`, `pump`,
+  `compressor`, `valve`, `mixer`, `splitter`, `packed-column`, `mixer-settler`,
+  `stirred-tank`, `cake-filter`, `precipitation-tank`, `evaporator`, and
+  `crystallizer`.
 - Use semantic stream helpers: `aqueous-stream` (solid blue `#0072B2`, or
   `dashed: true` for purge), `organic-stream` (dashed orange `#D55E00`),
   `gas-stream` (short-dashed violet `#6F4C9B`), and `utility-stream` (thin gray
