@@ -43,6 +43,7 @@ Commit the figure's `.typ` and vector `.pdf` together. Include the PDF with
 
 - **Core chemical engineering units:** `heat-exchanger` (`inlet`, `outlet`, `utility-in`, `utility-out`), `flash-drum` (`feed`, `vapor`, `liquid`), `distillation-column` (`feed`, `distillate`, `bottoms`), `reactor` (`inlet`, `outlet`), `pump` (`inlet`, `outlet`), `compressor` (`inlet`, `outlet`), `valve` (`inlet`, `outlet`), `mixer` (`inlet-1`, `inlet-2`, `outlet`), and `splitter` (`inlet`, `outlet-1`, `outlet-2`).
 - **Columns, extraction, and solids units:** `packed-column`, `mixer-settler`, `stirred-tank`, `cake-filter`, `precipitation-tank`, `evaporator`, and `crystallizer`.
+- **BFD, stream-numbering, and minimal control helpers:** `process-block(at, name, body)` (`inlet`, `outlet`, `top`, `bottom`; 0.75 pt ISO 10628-1 style BFD frame), `stream-number(at, id)` (diamond or `shape: "circle"` stream badge), and `control-loop(at, tag)` + `signal-line(..points)` (thin dashed signal lines for primary `TIC`/`PIC`/`FIC`/`LIC` loops only).
 
 See [gallery.pdf](gallery.pdf) for every port position and anchor name.
 

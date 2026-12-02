@@ -160,9 +160,11 @@ A response to referees follows **answer, then show** (Noble 2017): quote each co
 
 Principles across the PSE writing and scientific-method references cite these works:
 
+- AACE International. *Cost Estimate Classification System — As Applied in Engineering, Procurement, and Construction for the Process Industries.* Recommended Practice 18R-97, 2020.
 - American Chemical Society. *ACS Guide to Scholarly Communication.* doi:10.1021/acsguide
 - Anderson, T. F.; Abrams, D. S.; Grens, E. A. Evaluation of parameters for nonlinear thermodynamic models. *AIChE J.* 1978, 24, 20. doi:10.1002/aic.690240103
 - Andrews, M. J. Guidelines for use of commercial software and diagnostics in articles for JFE. *J. Fluids Eng.* 2011, 133, 010201.
+- ASME. *Standard for Verification and Validation in Computational Fluid Dynamics and Heat Transfer.* ASME V&V 20-2009.
 - Barker, M. et al. Introducing the FAIR principles for research software (FAIR4RS). *Sci. Data* 2022, 9, 622. doi:10.1038/s41597-022-01710-x
 - Bazyleva, A. et al. Good reporting practice for thermophysical and thermochemical property measurements (IUPAC Technical Report). *Pure Appl. Chem.* 2021. doi:10.1515/pac-2020-0403
 - Biegler, L. T. *Nonlinear Programming: Concepts, Algorithms, and Applications to Chemical Processes.* SIAM, 2010.
@@ -191,7 +193,7 @@ Principles across the PSE writing and scientific-method references cite these wo
 - Mensh, B.; Kording, K. Ten simple rules for structuring papers. *PLoS Comput. Biol.* 2017, 13, e1005619. doi:10.1371/journal.pcbi.1005619
 - Mermin, N. D. What's wrong with these equations? *Phys. Today* 1989, 42(10), 9.
 - National Academies of Sciences, Engineering, and Medicine. *Reproducibility and Replicability in Science.* 2019. doi:10.17226/25303
-- NETL. *Cost Estimation Methodology for NETL Assessments of Power Plant Performance* (QGESS), NETL-PUB-22580, 2021.
+- NETL. *Cost Estimation Methodology for NETL Assessments of Power Plant Performance* (QGESS), NETL-PUB-22580, 2021; updated as DOE-NETL-2024/4856, 2025.
 - Noble, W. S. Ten simple rules for writing a response to reviewers. *PLoS Comput. Biol.* 2017, 13, e1005730. doi:10.1371/journal.pcbi.1005730
 - Oberkampf, W. L.; Trucano, T. G. *Verification and Validation in Computational Fluid Dynamics.* SAND2002-0529, 2002. doi:10.2172/793406
 - Parkinson, C. N. *Parkinson's Law, and Other Studies in Administration.* Houghton Mifflin, 1957.

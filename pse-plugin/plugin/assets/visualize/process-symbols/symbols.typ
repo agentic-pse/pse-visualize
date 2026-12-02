@@ -34,6 +34,49 @@
   (paint: rgb("#68747C"), thickness: 0.55pt), points,
 )
 
+#let signal-line(..points) = draw.line(
+  ..points.pos(),
+  stroke: (paint: ink, thickness: 0.5pt, dash: (2.5pt, 2pt)),
+  mark: (end: "stealth", scale: 0.52),
+)
+
+#let stream-number(at, id, shape: "diamond") = draw.scope({
+  import draw: *
+  translate(at)
+  let badge-stroke = 0.6pt + ink
+  if shape == "circle" {
+    circle((0, 0), radius: 6.5, stroke: badge-stroke, fill: white)
+  } else {
+    line((0, 7.5), (7.5, 0), (0, -7.5), (-7.5, 0),
+         close: true, stroke: badge-stroke, fill: white)
+  }
+  content((0, 0), text(size: 7pt, weight: "bold")[#id])
+})
+
+#let process-block(at, name, body, width: 56, height: 26) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  let hw = width / 2
+  let hh = height / 2
+  rect((-hw, -hh), (hw, hh), stroke: shell, fill: vessel-fill)
+  content((0, 0), align(center, body))
+  anchor("inlet", (-hw, 0))
+  anchor("outlet", (hw, 0))
+  anchor("top", (0, hh))
+  anchor("bottom", (0, -hh))
+})
+
+#let control-loop(at, tag, name: none) = draw.group(name: name, {
+  import draw: *
+  translate(at)
+  circle((0, 0), radius: 9, stroke: 0.6pt + ink, fill: white)
+  content((0, 0), text(size: 6.5pt, weight: "bold")[#tag])
+  anchor("top", (0, 9))
+  anchor("bottom", (0, -9))
+  anchor("left", (-9, 0))
+  anchor("right", (9, 0))
+})
+
 // The support point is where the shaft enters the vessel roof.
 #let agitator(at) = draw.scope({
   import draw: *

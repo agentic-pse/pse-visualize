@@ -44,6 +44,21 @@ Follow the library conventions:
 - Extend `symbols.typ` and `gallery.typ` when a recurring unit operation is
   missing, rather than drawing one-off boxes.
 
+Follow this PFD and BFD checklist (aligned with conventions of ISO 10628-1/2
+and minimal ISA-5.1; never claim formal standard certification, and do not
+attempt full P&IDs, piping specifications, or safety interlock diagrams):
+
+- **Main flow and crossings:** route the primary process path left-to-right.
+  At unconnected line crossings, break the vertical line when line weights are
+  equal, or break the thinner line when weights differ.
+- **BFD versus PFD scope:** use `process-block` for block flow diagrams
+  (unit stages and net feeds/products). For formal PFDs, assign every major
+  unit a unique equipment tag and label numbered streams with `stream-number`
+  mapped one-to-one to a retained heat-and-material-balance (H&MB) table.
+- **Primary control loops only:** draw only primary regulatory loops (`TIC`,
+  `PIC`, `FIC`, `LIC`) with `control-loop` and thin dashed `signal-line`
+  connections; omit secondary instrumentation, isolation valves, and interlocks.
+
 Compile with `vendor/process-symbols/scripts/build.sh <figure.typ>` from the
 project root, verify fonts (`pdffonts` shows embedded Latin Modern CID Type 0C
 and no Type 3), verify vector output (`pdfimages -list` shows no raster
