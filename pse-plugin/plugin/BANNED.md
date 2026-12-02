@@ -40,9 +40,9 @@ Writing-tell advisories draw on KalarisLabs' [unslop-academic-writing](https://g
 | Figurative tapestry, landscape, or realm, such as `a rich tapestry of`, `ever-evolving landscape`, or `in the realm of` (advisory) | Name the system, field, or components. |
 | `plays a pivotal role`, `underscores the importance of`, `sheds light on`, or `paves the way` (advisory) | State the mechanism, consequence, finding, or enabled step. |
 | Decorative leverage, harness, unlock, or empower, such as `harness the power of` or `unlock the potential of` (advisory) | State what you used or what the result enables. |
-| Promotional showcase, boast, or garner | State what the evidence shows, what the material has, or what was received. |
+| Promotional `showcase`, `boast`, or `garner` (advisory) | State what the evidence shows, what the material has, or what was received. |
 | `myriad` or `plethora` (advisory) | Give the count or name the members. |
-| Vague multifaceted, holistic, or meticulous | Name the factors, scope, or procedure. |
+| Vague `multifaceted`, `holistic`, or `meticulous` (advisory) | Name the factors, scope, or procedure. |
 | `groundbreaking`, `revolutionary`, `cutting-edge`, `paradigm shift`, or unsubstantiated unprecedented (advisory) | State what changed and give the comparison that supports it. |
 | `it is important to note that`, `it is worth noting that`, or `it should be noted that` (advisory) | Delete the lead-in. |
 | `significant` or `significantly` for emphasis (advisory) | Give the magnitude, or report the test and statistic for a statistical claim. |

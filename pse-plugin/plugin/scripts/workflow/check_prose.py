@@ -40,6 +40,10 @@ FITTING_AFTER = re.compile(
     r"|targets?|weights?|residuals?|figures?|campaigns?|stud(?:y|ies)|designs?|coordinates?|data"
     r"|observations?|based|against|onto)\b", re.I)
 SOFTWARE_AFTER = re.compile(r"[\s-]+(?:tests?|suites?|checks?)\b", re.I)
+DIAGNOSTIC_BEFORE = re.compile(
+    r"\b(?:solver|termination|convergence|exit|return|optimization|optimisation|integration|iteration|diagnostic|numerical|primal|dual)[\s-]+$",
+    re.I,
+)
 
 
 def text_files(paths: list[Path]):
@@ -212,18 +216,13 @@ def prose_lines(text: str, *, hide_code: bool = False):
         if fence or line.lstrip().startswith((">", "%")):
             continue
         # Preserve positions so diagnostics refer to the original line.
+        # Mask inline code spans first so quotes or links inside code do not hide surrounding prose.
         # Link targets are filenames or URLs; the link text stays checked.
+        line = hide(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", line)
         line = re.sub(r"(\]\()([^)]*)", lambda m: m[1] + " " * len(m[2]), line)
         line = re.sub(r"^(\s{0,3}\[(?!\^)[^\]]+\]:)(.*)", lambda m: m[1] + " " * len(m[2]), line)
         line = re.sub(r'"[^"\n]*"|“[^”\n]*”', lambda m: " " * len(m[0]), line)
         line = re.sub(r"(?<!\w)'[^'\n]+'(?!\w)|‘[^’\n]*’", lambda m: " " * len(m[0]), line)
-        if hide_code:
-            line = hide(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", line)
-        else:
-            line = re.sub(r"`([^`]+)`", lambda m: " " * len(m[0])
-                          if re.fullmatch(r"[\w./:=()<>-]+", m[1])
-                          or re.match(r"(?:python[\d.]*|bash|git|codex|uv|quarto|rg)\s", m[1])
-                          else m[0], line)
         yield number, line
 
 
@@ -298,8 +297,11 @@ def violations(paths: list[Path], *, rules: list[dict] | None = None,
                     if re.match(r"`?\s*(?:means\b|:\s*\S)", tail, re.I):
                         continue
                     qualifier = rule.get("qualifier", "")
-                    if "scientific result" in qualifier and not re.search(r"\b(result|success|passed|complete)\b", line, re.I):
-                        continue
+                    if "scientific result" in qualifier:
+                        if not re.search(r"\b(result|success|passed|complete)\b", line, re.I):
+                            continue
+                        if term in {"flag", "status"} and DIAGNOSTIC_BEFORE.search(line[:match.start()]):
+                            continue
                     if term == "context" and re.search(r"(?:scientific|repository|task)\s+$", line[:match.start()], re.I):
                         continue
                     if term == "pipeline" and re.search(r"data\s+$", line[:match.start()], re.I):

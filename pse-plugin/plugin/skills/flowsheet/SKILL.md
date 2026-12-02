@@ -7,7 +7,7 @@ metadata:
   pse-tags: "typst, latex-toolbox"
   pse-routing:
     direct: [rendering-guide]
-    conditional: [latex-figures, writing-editorial]
+    conditional: [writing-editorial]
 ---
 
 # Process flowsheet and unit-model diagram tool
