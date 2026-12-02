@@ -686,7 +686,7 @@ def identifier_findings(paths, *, style, notices, sources=None, expansions=None,
                         if category == "repository path" and not looks_like_path(value):
                             continue
                         yield Finding(path, location, category.replace(" ", "-"),
-                                      f"{category} {value!r} (writing-editorial.md#reader-facing-identifiers)")
+                                      f"{category} {value!r} (manuscript-review.md#reader-facing-identifiers)")
             yield from numerical_warnings(path, lines, numeric_lines, exemptions)
             if suffix in {".md", ".qmd", ".tex"}:
                 yield from density_warnings(path, visible_lines(text, suffix, prose_only=True, macros=macros))

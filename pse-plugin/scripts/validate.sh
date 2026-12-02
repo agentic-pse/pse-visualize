@@ -59,7 +59,6 @@ if rg -n '\[TODO|TODO:' --glob '!scripts/validate.sh' "$repository_root/plugin";
 fi
 
 bash -n "$repository_root/scripts/validate.sh" "$repository_root/scripts/sync-live.sh" \
-  "$repository_root/plugin/scripts/visualize/cache-latex-manuals.sh" \
   "$repository_root/plugin/scripts/visualize/check-latex-toolchain.sh" \
   "$repository_root/plugin/assets/visualize/project/quarto/render.sh" \
   "$repository_root/plugin/assets/visualize/process-symbols/scripts/build.sh"

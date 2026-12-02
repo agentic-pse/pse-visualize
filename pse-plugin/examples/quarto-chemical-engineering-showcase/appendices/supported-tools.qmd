@@ -254,11 +254,10 @@ the smaller Beamer header. Shared notation and figures stay in common source.
 
 ## Agent lookup and QA resources
 
-The repository guidance in `plugin/references/visualize/latex-layout-and-qa.md` defines label
-zones, connector clearance, bounding-box padding, profile-width checks, log
-inspection, and full-size raster inspection. The searchable local official
-manual cache is built with `plugin/scripts/visualize/cache-latex-manuals.sh` and indexed at
-`~/.local/share/pse/latex-manuals/INDEX.md`.
+The repository guidance in `plugin/references/visualize/latex-layout-and-qa.md` defines house
+LaTeX defaults, label zones, connector clearance, bounding-box padding, profile-width checks,
+log inspection, and full-size raster inspection. Check exact installed package versions and
+manuals with `kpsewhich`, `tlmgr info`, or `texdoc --list`.
 
 The release order is source review, real Quarto build, log review, automated
 visual QA, full-size manual inspection, and a recorded disposition. Automated

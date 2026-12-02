@@ -7,7 +7,7 @@ metadata:
   pse-tags: "quarto-pipeline"
   pse-routing:
     direct: [rendering-guide, quarto-execution]
-    conditional: [latex-packages, latex-article-profiles, scientific-writing, latex-figures, slide-decks]
+    conditional: [latex-layout-and-qa, scientific-writing, latex-figures, slide-decks]
 ---
 
 # Quarto document manager
@@ -17,7 +17,7 @@ Read first: [rendering-guide](../../references/visualize/rendering-guide.md), [q
 Inherit core scientific, project, and
 language decisions.
 
-Activate [latex-packages](../../references/visualize/latex-packages.md) and [latex-article-profiles](../../references/visualize/latex-article-profiles.md) for PDF or article outputs.
+Activate [latex-layout-and-qa](../../references/visualize/latex-layout-and-qa.md) for PDF or article outputs.
 For article displays and captions, use the [writing principles](../../references/workflow/scientific-writing.md#shared-article-requirements).
 Activate [latex-figures](../../references/visualize/latex-figures.md) for shared figures.
 

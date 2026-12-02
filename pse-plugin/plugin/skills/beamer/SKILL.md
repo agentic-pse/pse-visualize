@@ -7,7 +7,7 @@ metadata:
   pse-tags: "quarto-pipeline, latex-toolbox"
   pse-routing:
     direct: [slide-decks, rendering-guide, latex-layout-and-qa]
-    conditional: [latex-packages, latex-figures, quarto-execution, writing-editorial]
+    conditional: [latex-figures, quarto-execution, manuscript-review]
 ---
 
 # Beamer presentation tool
@@ -19,10 +19,10 @@ Read first: [slide-decks](../../references/visualize/slide-decks.md), [rendering
 Inherit core scientific, project, and
 language decisions.
 
-Activate [latex-packages](../../references/visualize/latex-packages.md) for package choices, [latex-figures](../../references/visualize/latex-figures.md) for shared
+Activate [latex-figures](../../references/visualize/latex-figures.md) for shared
 figures, and [quarto-execution](../../references/visualize/quarto-execution.md) for a `.qmd`.
 
-For deck work, activate [standing-decision read/update protocol](../../references/workflow/writing-editorial.md#standing-editorial-decisions)
+For deck work, activate [standing-decision read/update protocol](../../references/workflow/manuscript-review.md#standing-editorial-decisions)
 before editing.
 
 Inspect audience, purpose, source format, theme, aspect ratio, placement,
@@ -36,4 +36,4 @@ and [frame-by-frame visual QA](../../references/visualize/latex-layout-and-qa.md
 Material changes return to core PSE Review; successful rendering is not a Supported review verdict.
 
 For source, figure, and deck identifier advisories, follow the shared
-[reader-facing identifier check](../../references/workflow/writing-editorial.md#reader-facing-identifiers).
+[reader-facing identifier check](../../references/workflow/manuscript-review.md#reader-facing-identifiers).

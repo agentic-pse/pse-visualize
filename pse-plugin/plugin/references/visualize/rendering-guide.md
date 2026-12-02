@@ -17,7 +17,7 @@ or slide-deck deliverables and their associated figures.
 ## Manuscript and deck release checks
 
 For manuscript/deck sources and associated figures, follow the
-[standing editorial decision protocol](../workflow/writing-editorial.md#standing-editorial-decisions)
+[standing editorial decision protocol](../workflow/manuscript-review.md#standing-editorial-decisions)
 before editing; build-only invocations read applicable decisions without
 inventing or rewriting them.
 
