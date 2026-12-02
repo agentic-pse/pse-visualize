@@ -2,11 +2,11 @@
 set -euo pipefail
 
 project_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ -f "$project_directory/_pse-manuscript.json" || -f "$project_directory/_cse-manuscript.json" ]]; then
+if [[ -f "$project_directory/_pse-manuscript.json" ]]; then
   cd "$project_directory"
 fi
 
-if [[ -f _pse-manuscript.json || -f _cse-manuscript.json ]] && { [[ ! -f _quarto.yml || ! -r _quarto.yml ]] ||
+if [[ -f _pse-manuscript.json ]] && { [[ ! -f _quarto.yml || ! -r _quarto.yml ]] ||
   grep -Eq "(^|[[:space:]{,])['\"]?(pre-render|post-render)['\"]?[[:space:]]*:" _quarto.yml; }; then
   echo "PSE Quarto render failed: provide a readable _quarto.yml without pre-render and post-render hooks" >&2
   exit 1

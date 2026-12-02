@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-validation_python="${PSE_VALIDATION_PYTHON-${CSE_VALIDATION_PYTHON-$(command -v python3 || true)}}"
+validation_python="${PSE_VALIDATION_PYTHON-$(command -v python3 || true)}"
 if [[ -n "$validation_python" && "$validation_python" != */* ]]; then
   validation_python="$(command -v "$validation_python" || true)"
 fi
