@@ -41,9 +41,8 @@ BLIND_REPO_URL_RE = re.compile(
     r"(?:https?://)?(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org|orcid\.org)/[^\s}\\)]+",
     re.IGNORECASE,
 )
-BLIND_CMD_RE = re.compile(
-    r"\\(?P<cmd>author|affil|affiliation|institute|address|email|ead|thanks|orcid|orcidlink|orcidID)\*?"
-    r"(?:\s*\[[^\]]*\])?\s*\{(?P<value>[^{}]*)\}",
+BLIND_CMD_HEAD_RE = re.compile(
+    r"\\(?P<cmd>author|affil|affiliation|institute|address|email|ead|thanks|orcid|orcidlink|orcidID)\*?(?![A-Za-z])",
     re.IGNORECASE,
 )
 BLIND_ACK_RE = re.compile(
@@ -74,8 +73,81 @@ class PreflightFinding:
 
 def _strip_tex_comment(line: str) -> str:
     """Return the non-comment portion of a TeX line (preserving escaped %)."""
-    match = re.search(r"(?<!\\)%", line)
-    return line[: match.start()] if match else line
+    match = re.search(r"(?<!\\)(?:\\\\)*%", line)
+    return line[: match.end() - 1] if match else line
+
+
+def _scan_bracket_arg(text: str, pos: int) -> int:
+    """Scan a balanced [...] optional TeX argument starting at text[pos] == '['."""
+    n = len(text)
+    bracket_depth = 1
+    brace_depth = 0
+    pos += 1
+    while pos < n and bracket_depth > 0:
+        ch = text[pos]
+        if ch == "\\" and pos + 1 < n:
+            pos += 2
+            continue
+        if ch == "{":
+            brace_depth += 1
+        elif ch == "}" and brace_depth > 0:
+            brace_depth -= 1
+        elif brace_depth == 0:
+            if ch == "[":
+                bracket_depth += 1
+            elif ch == "]":
+                bracket_depth -= 1
+        pos += 1
+    return pos
+
+
+def _scan_blind_commands(stripped_text: str, rel_tex: str) -> list[PreflightFinding]:
+    """Scan full comment-stripped TeX text for identifying commands with balanced braces."""
+    findings: list[PreflightFinding] = []
+    n = len(stripped_text)
+    for match in BLIND_CMD_HEAD_RE.finditer(stripped_text):
+        pos = match.end()
+        while pos < n and stripped_text[pos].isspace():
+            pos += 1
+        while pos < n and stripped_text[pos] == "[":
+            pos = _scan_bracket_arg(stripped_text, pos)
+            while pos < n and stripped_text[pos].isspace():
+                pos += 1
+        if pos >= n or stripped_text[pos] != "{":
+            continue
+        depth = 1
+        pos += 1
+        val_start = pos
+        while pos < n and depth > 0:
+            ch = stripped_text[pos]
+            if ch == "\\" and pos + 1 < n:
+                pos += 2
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            pos += 1
+        raw_val = stripped_text[val_start:pos]
+        val = " ".join(raw_val.split())
+        cmd_raw = match.group("cmd")
+        cmd_name = cmd_raw.lower()
+        if cmd_name == "author" and ANONYMOUS_RE.match(val):
+            continue
+        if val or cmd_name in {"orcid", "orcidlink", "orcidid"}:
+            lineno = stripped_text.count("\n", 0, match.start()) + 1
+            findings.append(
+                PreflightFinding(
+                    severity="error",
+                    code="double_blind_leak",
+                    path=rel_tex,
+                    line=lineno,
+                    message=f"possible double-blind leak in \\{cmd_raw}{{{val}}}",
+                )
+            )
+    return findings
 
 
 def _is_absolute_tex_path(raw: str) -> bool:
@@ -116,7 +188,7 @@ def _resolve_exact_case(base_dir: Path, rel_path: Path) -> tuple[bool, bool, str
             mismatched = True
             continue
         return False, False, None
-    if not current.exists():
+    if not current.is_file():
         return False, False, None
     return (not mismatched), mismatched, "/".join(actual_parts)
 
@@ -127,17 +199,18 @@ def _find_referenced_file(
     root_dir: Path,
     source_dir: Path,
     graphics_dirs: list[Path],
-) -> tuple[str, str | None]:
+) -> tuple[str, str | None, Path | None]:
     """Resolve a relative TeX target.
 
-    Returns (state, detail) where state is 'exact', 'case_mismatch', or 'missing'.
+    Returns (state, detail, resolved_path) where state is 'exact', 'case_mismatch', or 'missing'.
     """
     cleaned = raw_target.strip()
     target_path = Path(cleaned)
+    known_graphic_exts = {ext for ext in GRAPHIC_EXTENSIONS if ext}
     extensions = (
         ("", ".tex")
         if cmd in {"input", "include"}
-        else (("",) if target_path.suffix else GRAPHIC_EXTENSIONS)
+        else (("",) if target_path.suffix.lower() in known_graphic_exts else GRAPHIC_EXTENSIONS)
     )
     search_dirs: list[Path] = [root_dir]
     if source_dir != root_dir:
@@ -146,17 +219,19 @@ def _find_referenced_file(
         search_dirs.extend(graphics_dirs)
 
     mismatch_detail: str | None = None
+    mismatch_resolved: Path | None = None
     for base in search_dirs:
         for ext in extensions:
             candidate = Path(cleaned + ext) if ext and not cleaned.endswith(ext) else target_path
             exact, mismatch, actual = _resolve_exact_case(base, candidate)
-            if exact:
-                return "exact", actual
-            if mismatch and mismatch_detail is None:
+            if exact and actual is not None:
+                return "exact", actual, (base / actual).resolve()
+            if mismatch and mismatch_detail is None and actual is not None:
                 mismatch_detail = actual
+                mismatch_resolved = (base / actual).resolve()
     if mismatch_detail is not None:
-        return "case_mismatch", mismatch_detail
-    return "missing", None
+        return "case_mismatch", mismatch_detail, mismatch_resolved
+    return "missing", None, None
 
 
 def _collect_graphics_paths(tex_files: list[Path], root_dir: Path) -> list[Path]:
@@ -204,10 +279,12 @@ def audit_submission(
 
     uses_bibliography = False
     bib_first_loc: tuple[str, int] | None = None
+    referenced_files: set[Path] = set()
 
     for tex_path in tex_files:
         rel_tex = tex_path.relative_to(root_dir).as_posix()
         lines = tex_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        stripped_lines: list[str] = []
         for lineno, raw_line in enumerate(lines, 1):
             # 1. Private comment / unresolved marker check (including inside % comments)
             marker = PRIVATE_MARKER_RE.search(raw_line)
@@ -223,6 +300,7 @@ def audit_submission(
                 )
 
             code_line = _strip_tex_comment(raw_line)
+            stripped_lines.append(code_line)
             if not code_line.strip():
                 continue
 
@@ -250,7 +328,11 @@ def audit_submission(
                         )
                     )
                     continue
-                state, actual = _find_referenced_file(raw_ref, cmd, root_dir, tex_path.parent, graphics_dirs)
+                state, actual, resolved_path = _find_referenced_file(
+                    raw_ref, cmd, root_dir, tex_path.parent, graphics_dirs
+                )
+                if resolved_path is not None:
+                    referenced_files.add(resolved_path)
                 if state == "case_mismatch":
                     findings.append(
                         PreflightFinding(
@@ -275,23 +357,8 @@ def audit_submission(
                         )
                     )
 
-            # 4. Double-blind anonymization checks
+            # 4. Double-blind anonymization checks (line-level patterns)
             if double_blind:
-                for cmd_match in BLIND_CMD_RE.finditer(code_line):
-                    cmd_name = cmd_match.group("cmd").lower()
-                    val = cmd_match.group("value").strip()
-                    if cmd_name == "author" and ANONYMOUS_RE.match(val):
-                        continue
-                    if val or cmd_name in {"orcid", "orcidlink", "orcidid"}:
-                        findings.append(
-                            PreflightFinding(
-                                severity="error",
-                                code="double_blind_leak",
-                                path=rel_tex,
-                                line=lineno,
-                                message=f"possible double-blind leak in \\{cmd_match.group('cmd')}{{{val}}}",
-                            )
-                        )
                 for email in BLIND_EMAIL_RE.findall(code_line):
                     findings.append(
                         PreflightFinding(
@@ -322,6 +389,9 @@ def audit_submission(
                             message="acknowledgments or funding block present in double-blind submission",
                         )
                     )
+
+        if double_blind:
+            findings.extend(_scan_blind_commands("\n".join(stripped_lines), rel_tex))
 
     # 5. Missing .bbl when bibliography commands are present
     if uses_bibliography:
@@ -356,7 +426,7 @@ def audit_submission(
                     message=f"stray build or OS file in submission bundle: {rel}",
                 )
             )
-        elif STRAY_EDITORIAL_RE.search(path.stem):
+        elif path.resolve() not in referenced_files and STRAY_EDITORIAL_RE.search(path.stem):
             findings.append(
                 PreflightFinding(
                     severity="error",

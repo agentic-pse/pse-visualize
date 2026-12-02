@@ -69,7 +69,7 @@ Apply the [reader-outside-the-project principle](scientific-writing.md#scientifi
 Run:
 
 ```bash
-python3 <plugin>/scripts/workflow/check_prose.py --root <project> [--config <personal.toml>] <sources>
+python3 <plugin>/scripts/workflow/check_prose.py --root <project> [--config <personal.toml>] [--claims] <sources>
 ```
 
 where `<plugin>` is the directory holding `skills/`, on explicit sources including manuscript files, figure scripts, and deck `.tex`/`.pptx` files. Use the printed reference for each advisory. The CLI follows literal `\input` and `\include` commands; name separate supplements as scan inputs. The same channel carries code-style print forms ([numbers in print](scientific-writing.md#equations-quantities-and-units)) and roundoff-scale detail ([fitness for purpose](numerical-testing.md#fitness-for-purpose)). Advisories never change CLI exit status or block the Stop hook; terminology violations still do. Because the Stop hook scans only files changed in the session and may miss script-generated outputs, run the explicit scan before delivery.

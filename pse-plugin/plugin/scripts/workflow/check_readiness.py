@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 VISUAL_QA_TOOLS = ("pdffonts", "pdftotext", "pdftoppm", "mutool")
 LATIN_MODERN_OTF = ("lmroman10-regular.otf", "latinmodern-math.otf")
 CHEME_TEX_FILES = ("beamer.cls", "mhchem.sty")
+PINNED_TYPST_NAME = "typst-0.15.1"
 
 
 def doctor_status(executable: str | None) -> tuple[dict | None, str]:
@@ -91,6 +93,13 @@ def latex_check() -> str:
     return first_line.removeprefix("PSE LaTeX toolchain check failed: ")
 
 
+def find_typst() -> str | None:
+    pinned = Path.home() / ".local/bin" / PINNED_TYPST_NAME
+    if pinned.is_file() and os.access(pinned, os.X_OK):
+        return str(pinned)
+    return shutil.which("typst")
+
+
 def _format_tool_group(missing: list[str]) -> str:
     return "ready" if not missing else f"missing {', '.join(missing)}"
 
@@ -106,7 +115,7 @@ def report() -> str:
     quarto = shutil.which("quarto")
     kpsewhich = shutil.which("kpsewhich")
     snakemake = shutil.which("snakemake")
-    typst = shutil.which("typst")
+    typst = find_typst()
 
     # Separate plain LaTeX from Quarto/Beamer/ChemE and optional Snakemake automation.
     plain_latex_state = tier_state([lualatex is not None, latexmk is not None])

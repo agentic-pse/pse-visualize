@@ -109,6 +109,72 @@ class SubmissionPreflightTests(unittest.TestCase):
             self.assertTrue(all(item["code"] == "double_blind_leak" for item in findings))
             self.assertEqual(5, len(findings), findings)
 
+    def test_double_blind_detects_nested_braces_and_multiline_blocks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "blind_nested"
+            bundle.mkdir()
+            (bundle / "main.tex").write_text(
+                "\\documentclass{article}\n"
+                "\\author{Tanner Polley$^{1}$ and Joachim Gro{\\ss}$^{2}$}\n"
+                "\\affiliation{\n"
+                "  % comment inside affiliation\n"
+                "  Department of Chemical Engineering,\n"
+                "  University of Example\n"
+                "}\n"
+                "\\thanks{\n"
+                "  Supported by \\textbf{NSF}\n"
+                "}\n"
+                "% \\author{Commented Out Author}\n"
+                "\\begin{document}\n"
+                "Body text.\n"
+                "\\end{document}\n",
+                encoding="utf-8",
+            )
+            res = self.run_cli(str(bundle), "--double-blind", "--json")
+            self.assertEqual(1, res.returncode, res.stdout + res.stderr)
+            findings = json.loads(res.stdout)["findings"]
+            self.assertEqual(3, len(findings), findings)
+            self.assertTrue(all(item["code"] == "double_blind_leak" for item in findings))
+            lines = {item["line"] for item in findings}
+            self.assertEqual({2, 3, 8}, lines)
+            messages = "\n".join(item["message"] for item in findings)
+            self.assertIn("Tanner Polley", messages)
+            self.assertIn("Joachim Gro{\\ss}", messages)
+            self.assertIn("Department of Chemical Engineering", messages)
+            self.assertIn("NSF", messages)
+            self.assertNotIn("Commented Out Author", messages)
+
+    def test_active_diff_figures_and_dotted_graphic_stems_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "active_figs"
+            (bundle / "figures").mkdir(parents=True)
+            (bundle / "figures/finite_diff.pdf").write_bytes(b"%PDF-1.4\n")
+            (bundle / "temp_diff.pdf").write_bytes(b"%PDF-1.4\n")
+            (bundle / "figures/x_0.5_profile.pdf").write_bytes(b"%PDF-1.4\n")
+            (bundle / "main.tex").write_text(
+                "\\documentclass{article}\n"
+                "\\begin{document}\n"
+                "\\includegraphics{figures/finite_diff.pdf}\n"
+                "\\includegraphics{temp_diff}\n"
+                "\\includegraphics{figures/x_0.5_profile}\n"
+                "\\end{document}\n",
+                encoding="utf-8",
+            )
+            res = self.run_cli(str(bundle), "--json")
+            self.assertEqual(0, res.returncode, res.stdout + res.stderr)
+            report = json.loads(res.stdout)
+            self.assertEqual("pass", report["status"], report)
+            self.assertEqual(0, report["counts"]["total"], report)
+
+            # An unreferenced *diff* file is still flagged as stray_editorial_file
+            (bundle / "manuscript_diff.pdf").write_bytes(b"%PDF-1.4\n")
+            res_stray = self.run_cli(str(bundle), "--json")
+            self.assertEqual(1, res_stray.returncode, res_stray.stdout + res_stray.stderr)
+            stray_findings = json.loads(res_stray.stdout)["findings"]
+            self.assertEqual(1, len(stray_findings), stray_findings)
+            self.assertEqual("stray_editorial_file", stray_findings[0]["code"])
+            self.assertEqual("manuscript_diff.pdf", stray_findings[0]["path"])
+
     def test_missing_target_returns_exit_code_2(self) -> None:
         res = self.run_cli("/nonexistent/submission/dir")
         self.assertEqual(2, res.returncode)

@@ -36,6 +36,7 @@ when the manuscript assignment calls for them.
 
 For an explicit final manuscript check, follow the
 [final manuscript checkpoint](../../references/workflow/manuscript-review.md#final-manuscript-checkpoint).
+For file-backed drafts, run `scripts/workflow/check_prose.py --claims` as a content-before-polish pre-pass to flag unanchored prose paragraphs alongside [prose inspection](../../references/workflow/manuscript-review.md#prose-inspection), and run `scripts/sources/verify_citations.py` when checking `.bib` citation metadata against Crossref, DataCite, OpenAlex, and arXiv ([bibliography snapshot](../../references/workflow/manuscript-review.md#bibliography-snapshot)).
 For slide decks, inspect writing clarity, editorial compliance, and slide-level structure read-only against
 [slide-decks](../../references/visualize/slide-decks.md) and the project's deck decisions.
 When no routine finding remains, return `PSE prose is clear.` Prose does not edit.

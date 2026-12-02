@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -144,6 +146,59 @@ class ReadinessTests(unittest.TestCase):
         self.assertIn("Sources — partial", output)
         self.assertIn("Retained corpus: ready", output)
         self.assertIn("Mathpix: not ready (explicit library consent is not granted)", output)
+
+    def test_pinned_flowsheet_typst_satisfies_readiness_without_typst_on_path(self) -> None:
+        commands = {
+            "git": "/usr/bin/git",
+            "lualatex": "/usr/bin/lualatex",
+            "latexmk": "/usr/bin/latexmk",
+            "quarto": "/usr/local/bin/quarto",
+            "kpsewhich": "/usr/bin/kpsewhich",
+            "snakemake": None,
+            "typst": None,
+            "pdffonts": "/usr/bin/pdffonts",
+            "pdftotext": "/usr/bin/pdftotext",
+            "pdftoppm": "/usr/bin/pdftoppm",
+            "mutool": "/usr/bin/mutool",
+            "pse-zotero": None,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp)
+            pinned = fake_home / ".local/bin/typst-0.15.1"
+            pinned.parent.mkdir(parents=True)
+            pinned.write_text("#!/bin/sh\necho 'typst 0.15.1'\n", encoding="utf-8")
+            pinned.chmod(0o755)
+
+            with (
+                patch.object(check_readiness.Path, "home", return_value=fake_home),
+                patch.object(check_readiness.shutil, "which", side_effect=commands.get),
+                patch.object(check_readiness, "latex_check", return_value="ready (TeX Live)"),
+                patch.object(check_readiness, "kpsewhich_present", return_value=True),
+                patch.object(check_readiness, "python_module_available", return_value=True),
+            ):
+                output_present = check_readiness.report()
+
+            self.assertIn(
+                "Flowsheet Typst & Latin Modern OTF (typst, lmroman10-regular.otf, latinmodern-math.otf; pse:flowsheet): ready",
+                output_present,
+            )
+            self.assertIn("Visuals & QA — ready", output_present)
+
+            # Without the pinned binary or typst on PATH, typst is reported missing
+            pinned.unlink()
+            with (
+                patch.object(check_readiness.Path, "home", return_value=fake_home),
+                patch.object(check_readiness.shutil, "which", side_effect=commands.get),
+                patch.object(check_readiness, "latex_check", return_value="ready (TeX Live)"),
+                patch.object(check_readiness, "kpsewhich_present", return_value=True),
+                patch.object(check_readiness, "python_module_available", return_value=True),
+            ):
+                output_missing = check_readiness.report()
+
+            self.assertIn(
+                "Flowsheet Typst & Latin Modern OTF (typst, lmroman10-regular.otf, latinmodern-math.otf; pse:flowsheet): missing typst",
+                output_missing,
+            )
 
 
 if __name__ == "__main__":
