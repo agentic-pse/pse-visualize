@@ -56,15 +56,15 @@ calculations, toolchain replacement or pin repairs.
    record its exact log/source/page locator and specific visual justification;
    no blanket ignores or point-size allowances. Apply the
    [font and visual checks](latex-layout-and-qa.md#release-sequence).
-   For `.pptx` outputs, use the `pptx` skill to validate the file, generate thumbnails, and inspect slides at full size (if missing, install with `npx skills add https://github.com/anthropics/skills --skill pptx -g`).
-5. **Check pins.** Discover the host's listing capability; in T3 use
-   `t3_project_artifacts_list` for the relevant project and inspect resolved paths,
-   existence and checkout. A worktree PDF cannot validate a main-checkout pin.
-   Each document pin must resolve to a verified output; copies need matching hashes
-   and freshness evidence. Report exact pins/paths for missing, obsolete,
-   wrong-checkout or differing files. Elsewhere use the host equivalent or existing
-   inventory. Record no pins or unavailable access honestly; a known relevant pin
-   left unchecked makes verification incomplete. Do not require T3 installation.
+   For `.pptx` outputs, validate the file, generate slide thumbnails, and inspect slides at full size (using a `.pptx` inspection skill or LibreOffice and Poppler conversion when available).
+5. **Check pins.** Discover the host's document-pin listing capability when the
+   host provides one and inspect resolved paths, existence, and checkout. A
+   worktree PDF cannot validate a main-checkout pin. Each document pin must
+   resolve to a verified output; copies need matching hashes and freshness
+   evidence. Report exact pins/paths for missing, obsolete, wrong-checkout, or
+   differing files. Elsewhere use the host equivalent or existing inventory.
+   Record no pins or unavailable access honestly; a known relevant pin left
+   unchecked makes verification incomplete.
 6. **Keep one build record.** Extend the existing record or place Markdown beside
    final outputs in the established build directory. Include build time, source
    commit/dirty state and changed/untracked input identities, command/directory,
