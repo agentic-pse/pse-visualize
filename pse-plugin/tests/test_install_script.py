@@ -105,9 +105,46 @@ class InstallScriptTests(unittest.TestCase):
             self.assertTrue((real_dir / "keep.txt").is_file())
 
     def test_unsafe_targets_are_refused(self):
-        for bad_target in (".", "..", "/", str(REPO_ROOT), str(PLUGIN_SOURCE)):
+        for bad_target in (".", "..", "/", str(REPO_ROOT), str(PLUGIN_SOURCE), "./nonexistent/.."):
             res = self.run_install("--copy", "--force", "--target", bad_target)
             self.assertNotEqual(0, res.returncode, bad_target)
+
+    def test_nonexistent_parent_traversal_does_not_clobber_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "user-project"
+            project.mkdir()
+            readme = project / "README.md"
+            readme.write_text("user project readme\n", encoding="utf-8")
+
+            res = self.run_install("--copy", "--target", str(project / "nonexistent" / ".."))
+            self.assertNotEqual(0, res.returncode)
+            self.assertEqual("user project readme\n", readme.read_text(encoding="utf-8"))
+            self.assertFalse((project / "nonexistent").exists())
+
+    def test_symlink_ancestor_to_plugin_source_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            link = Path(directory) / "pse-link"
+            res_link = self.run_install("--symlink", "--target", str(link))
+            self.assertEqual(0, res_link.returncode, res_link.stderr)
+
+            res_sub = self.run_install("--copy", "--target", str(link / "sub"))
+            self.assertNotEqual(0, res_sub.returncode)
+            self.assertFalse((PLUGIN_SOURCE / "sub").exists())
+
+    def test_force_refuses_non_pse_directory_with_generic_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "generic-project"
+            (project / "scripts").mkdir(parents=True)
+            readme = project / "README.md"
+            model = project / "scripts" / "model.py"
+            readme.write_text("my project\n", encoding="utf-8")
+            model.write_text("print('keep')\n", encoding="utf-8")
+
+            res = self.run_install("--copy", "--force", "--target", str(project))
+            self.assertNotEqual(0, res.returncode)
+            self.assertIn("existing Agentic PSE installation", res.stderr)
+            self.assertEqual("my project\n", readme.read_text(encoding="utf-8"))
+            self.assertEqual("print('keep')\n", model.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
