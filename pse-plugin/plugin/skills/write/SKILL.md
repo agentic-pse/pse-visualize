@@ -7,8 +7,8 @@ metadata:
   pse-order: "08"
   pse-tags: "workflow"
   pse-routing:
-    direct: [scientific-writing, writing-editorial]
-    conditional: [operating-model, scientific-method, manuscript-review, latex-article-profiles, failure-triage]
+    direct: [scientific-writing, manuscript-review]
+    conditional: [operating-model, scientific-method, latex-layout-and-qa, failure-triage]
 ---
 
 # Write papers
@@ -17,14 +17,14 @@ metadata:
 
 For a local edit that leaves the argument intact, read only
 [Revision fidelity](../../references/workflow/scientific-writing.md#revision-fidelity),
-the applicable [standing editorial decisions](../../references/workflow/writing-editorial.md#standing-editorial-decisions),
-and the passage being edited. Follow [routine corrections](../../references/workflow/writing-editorial.md#routine-corrections),
+the applicable [standing editorial decisions](../../references/workflow/manuscript-review.md#standing-editorial-decisions),
+and the passage being edited. Follow [routine corrections](../../references/workflow/manuscript-review.md#routine-corrections),
 then go to [Finish](#finish).
 
 For drafts, rewrites, and structural work, read [operating-model](../../references/workflow/operating-model.md),
 [scientific-method](../../references/workflow/scientific-method.md), and
 [scientific writing principles](../../references/workflow/scientific-writing.md) in full.
-Follow the [project prose authorities](../../references/workflow/writing-editorial.md#project-prose-authorities)
+Follow the [project prose authorities](../../references/workflow/manuscript-review.md#project-prose-authorities)
 and the applicable standing editorial decisions.
 For manuscripts, follow [structure review](../../references/workflow/manuscript-review.md#manuscript-structure-review)
 and use the [story-spine triggers](../../references/workflow/manuscript-review.md#story-spine-read)
@@ -50,7 +50,7 @@ leave that sentence unwritten.
 
 For revisions beyond routine corrections, apply [Fixing a review finding](../../references/workflow/scientific-writing.md#fixing-a-review-finding)
 and keep [emphasis in proportion](../../references/workflow/scientific-writing.md#emphasis-in-proportion).
-When editing LaTeX manuscript source, use [manuscript source organization](../../references/visualize/latex-article-profiles.md#manuscript-writing-and-source-organization).
+When editing LaTeX manuscript source, use [manuscript source organization](../../references/visualize/latex-layout-and-qa.md#manuscript-writing-and-source-organization).
 
 **Complete when** the edited passages and displays support the intended claim
 within its tested domain, and any unresolved numerical non-result is reported
@@ -61,7 +61,7 @@ with its record locator.
 For manuscript citations, apply the [bibliography snapshot protocol](../../references/workflow/manuscript-review.md#bibliography-snapshot).
 For any durable edit, run
 `python3 <plugin>/scripts/workflow/check_prose.py --root <project> <sources>`
-and handle its advisories as the [source scan procedure](../../references/workflow/writing-editorial.md#reader-facing-identifiers) says.
+and handle its advisories as the [source scan procedure](../../references/workflow/manuscript-review.md#reader-facing-identifiers) says.
 
 For a routine edit without a final checkpoint, verify the changed passage and
 run the project build only when the change affects rendering.

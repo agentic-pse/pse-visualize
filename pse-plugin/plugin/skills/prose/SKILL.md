@@ -6,8 +6,8 @@ metadata:
   pse-family: "supporting"
   pse-tags: "writing-inspection"
   pse-routing:
-    direct: [scientific-writing, writing-editorial]
-    conditional: [operating-model, BANNED, manuscript-review, slide-decks]
+    direct: [scientific-writing, manuscript-review]
+    conditional: [operating-model, BANNED, slide-decks]
 ---
 
 # Inspect scientific prose
@@ -15,16 +15,18 @@ metadata:
 Identify the exact paragraph, section, manuscript, report, reviewer response, or
 original-and-revision pair. For a local edit or paragraph review, read only
 [Revision fidelity](../../references/workflow/scientific-writing.md#revision-fidelity),
-the applicable [standing editorial decisions](../../references/workflow/writing-editorial.md#standing-editorial-decisions),
+the applicable [standing editorial decisions](../../references/workflow/manuscript-review.md#standing-editorial-decisions),
 and the passage under review.
 For broader inspections, including drafts, rewrites, and structural reviews, read [operating-model](../../references/workflow/operating-model.md),
 [scientific-writing](../../references/workflow/scientific-writing.md) in full,
-[writing-editorial](../../references/workflow/writing-editorial.md), and [BANNED](../../BANNED.md).
+[manuscript-review](../../references/workflow/manuscript-review.md), and [BANNED](../../BANNED.md).
 Consult [BANNED](../../BANNED.md) for an explicit banned-language inspection.
 
-Follow the [prose inspection procedure](../../references/workflow/writing-editorial.md#prose-inspection)
-for the assigned scope.
-Check [editorial compliance](../../references/workflow/writing-editorial.md#editorial-compliance) against the applicable [standing decisions](../../references/workflow/writing-editorial.md#standing-editorial-decisions).
+Prose owns writing quality, [prose inspection](../../references/workflow/manuscript-review.md#prose-inspection)
+(including [reader-facing identifiers](../../references/workflow/manuscript-review.md#reader-facing-identifiers)),
+[editorial compliance](../../references/workflow/manuscript-review.md#editorial-compliance)
+against applicable [standing decisions](../../references/workflow/manuscript-review.md#standing-editorial-decisions),
+story-spine checks, and final cohesion. Scientific claim support and display accuracy belong to `pse:review`.
 For a whole manuscript, apply [emphasis in proportion](../../references/workflow/scientific-writing.md#emphasis-in-proportion)
 and the [display and caption principles](../../references/workflow/scientific-writing.md#shared-article-requirements).
 Follow the [story-spine triggers](../../references/workflow/manuscript-review.md#story-spine-read) and use the
@@ -34,8 +36,8 @@ when the manuscript assignment calls for them.
 
 For an explicit final manuscript check, follow the
 [final manuscript checkpoint](../../references/workflow/manuscript-review.md#final-manuscript-checkpoint).
+For slide decks, inspect writing clarity, editorial compliance, and slide-level structure read-only against
+[slide-decks](../../references/visualize/slide-decks.md) and the project's deck decisions.
 When no routine finding remains, return `PSE prose is clear.` Prose does not edit.
 Route corrections to `pse:write`, which may request the
-[verification read](../../references/workflow/writing-editorial.md#routine-corrections).
-
-At a deck's final checkpoint, inspect it read-only against [slide-decks](../../references/visualize/slide-decks.md) and the project's deck decisions.
+[verification read](../../references/workflow/manuscript-review.md#routine-corrections).

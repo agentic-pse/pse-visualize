@@ -7,7 +7,7 @@ metadata:
   pse-tags: "latex-toolbox"
   pse-routing:
     direct: [rendering-guide, latex-figures]
-    conditional: [latex-packages, latex-layout-and-qa, plotting]
+    conditional: [latex-layout-and-qa, plotting]
 ---
 
 # LaTeX-native figure tool
@@ -15,8 +15,7 @@ metadata:
 Read first: [rendering-guide](../../references/visualize/rendering-guide.md), [latex-figures](../../references/visualize/latex-figures.md).
 
 Inherit core numerical, project, and language
-decisions. Activate [latex-packages](../../references/visualize/latex-packages.md) for package or engine choices and
-[latex-layout-and-qa](../../references/visualize/latex-layout-and-qa.md) for placement or collision review.
+decisions. Activate [latex-layout-and-qa](../../references/visualize/latex-layout-and-qa.md) for package or engine defaults, placement, and collision review.
 
 Use TikZ for paths, nodes, arrows, shapes, labels, and geometric relations;
 use PGFPlots for table-driven quantitative plots. Put source under the

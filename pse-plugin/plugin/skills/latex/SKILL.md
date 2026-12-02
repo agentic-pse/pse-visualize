@@ -7,26 +7,24 @@ metadata:
   pse-tags: "quarto-pipeline, latex-toolbox"
   pse-routing:
     direct: [rendering-guide]
-    conditional: [latex-packages, latex-layout-and-qa, latex-article-profiles, scientific-writing, manuscript-review, quarto-execution, latex-figures, operating-model]
+    conditional: [latex-layout-and-qa, scientific-writing, manuscript-review, quarto-execution, latex-figures, operating-model]
 ---
 
 # LaTeX document workflow
 
 Read [rendering-guide](../../references/visualize/rendering-guide.md).
-Activate [latex-packages](../../references/visualize/latex-packages.md) when
-choosing or debugging packages.
+Activate [latex-layout-and-qa](../../references/visualize/latex-layout-and-qa.md) for
+package or engine defaults, document profiles, layout defects, and visual QA.
 
 Inherit core scientific, project, and
 language decisions.
 
-Activate [latex-layout-and-qa](../../references/visualize/latex-layout-and-qa.md) for layout defects, [latex-article-profiles](../../references/visualize/latex-article-profiles.md)
-for a scientific article,
-and [quarto-execution](../../references/visualize/quarto-execution.md) for a Quarto source.
-Activate [latex-figures](../../references/visualize/latex-figures.md) for TikZ, PGFPlots,
+Activate [quarto-execution](../../references/visualize/quarto-execution.md) for a Quarto source and
+[latex-figures](../../references/visualize/latex-figures.md) for TikZ, PGFPlots,
 or figure lineage.
 
 For manuscript creation or revision, use the manuscript writing and
-source-organization protocol in [LaTeX article profiles](../../references/visualize/latex-article-profiles.md#manuscript-writing-and-source-organization).
+source-organization protocol in [latex-layout-and-qa](../../references/visualize/latex-layout-and-qa.md#manuscript-writing-and-source-organization).
 Route prose edits to `pse:write`.
 For manuscript structure work, read the [writing principles](../../references/workflow/scientific-writing.md) in full.
 

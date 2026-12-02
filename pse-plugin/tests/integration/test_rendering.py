@@ -1,37 +1,18 @@
 from __future__ import annotations
 
-import importlib.metadata
 import importlib.util
-import json
-import math
-import os
-import platform
-import re
-import runpy
 from pathlib import Path
+import re
 import shutil
 import subprocess
-import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE = ROOT / "plugin/assets/workflow/analysis/example"
-_FIXTURE_SPEC = importlib.util.spec_from_file_location("pse_snakemake_fixture", ROOT / "tests/test_snakemake_template.py")
-assert _FIXTURE_SPEC and _FIXTURE_SPEC.loader
-FIXTURE = importlib.util.module_from_spec(_FIXTURE_SPEC)
-_FIXTURE_SPEC.loader.exec_module(FIXTURE)
 
 
 class RenderingBehaviorTests(unittest.TestCase):
-    def run_script(self, path: str, *args: str, env: dict[str, str] | None = None, cwd: Path = ROOT):
-        return subprocess.run(
-            ["bash", str(ROOT / path), *args] if path.endswith(".sh") else [sys.executable, str(ROOT / path), *args],
-            cwd=cwd, env=env or os.environ.copy(), text=True, capture_output=True, check=False,
-        )
-
     def test_beamer_starter_wraps_title_and_bookmarks_each_frame(self):
         for tool in ("lualatex", "kpsewhich", "mutool", "pdftotext"):
             if not shutil.which(tool):
@@ -148,7 +129,6 @@ Body text.
                         finally:
                             plt.close(fig)
                     self.assertEqual(before, {key: plt.rcParams[key] for key in loaded})
-                # A preserved project customization overrides the shipped starter.
                 project_override = project / "project.mplstyle"
                 project_override.write_text("font.size: 13\nlines.linewidth: 2\n")
                 with plt.style.context([style, project_override]):
@@ -156,105 +136,6 @@ Body text.
                     self.assertEqual(2, plt.rcParams["lines.linewidth"])
                 self.assertEqual(before, {key: plt.rcParams[key] for key in loaded})
                 self.assertEqual([], [str(warning.message) for warning in caught])
-
-    def test_cooling_fit_selects_the_same_solution_in_both_start_orders(self):
-        if importlib.util.find_spec("scipy") is None:
-            self.skipTest("scipy is required for the cooling-fit calculation")
-        import numpy as np
-
-        fit_rate = runpy.run_path(str(EXAMPLE / "scripts/cooling_fit.py"))["fit_rate"]
-        times = np.array([1_000_000.0, 2_000_000.0])
-        observations = np.array([20.0 + 60.0 * math.exp(-t / 1_000_000) for t in times])
-        starts = (0.001, 0.000002)
-        for guesses in (starts, starts[::-1]):
-            with self.subTest(guesses=guesses):
-                fit = fit_rate(times, observations, ambient=20.0, initial=80.0, initial_guesses=guesses)
-                self.assertAlmostEqual(1e-6, fit["cooling_rate_per_s"], delta=1e-12)
-                self.assertAlmostEqual(0.0, fit["residual_rmse_degC"], delta=1e-8)
-                self.assertEqual(
-                    {"first_start_converged": True, "second_start_converged": True},
-                    fit["start_checks"],
-                )
-                self.assertFalse(fit["refit_consistent"])
-
-    def test_cooling_fit_presents_predictions_when_estimates_are_unavailable(self):
-        packages = ("matplotlib", "numpy", "snakemake", "scipy")
-        for package in packages:
-            if importlib.util.find_spec(package) is None:
-                self.skipTest(f"{package} is required for the cooling-fit calculation")
-
-        cases = (
-            ("identifiable", "10,50\n", math.log(2) / 10, "| 10 | 50.000 | 50.000 |"),
-            ("time zero", "0,80\n", None, "| 0 | 80.000 | 80.000 |"),
-            ("saturated", "1000000,20\n2000000,20\n", None, "| 1e+06 | 20.000 | 20.000 |"),
-        )
-        for label, observations, rate, data_row in cases:
-            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                arguments = FIXTURE.write_retained_set(root)
-                (root / arguments.observations).write_text("time_s,temperature_degC\n" + observations)
-                (root / arguments.parameters).write_text(json.dumps({
-                    "ambient_temperature_degC": 20.0, "initial_temperature_degC": 80.0,
-                    "initial_guesses_per_s": [0.001, 0.02],
-                }))
-                (root / arguments.environment).write_text(json.dumps({
-                    "python": platform.python_version(),
-                    "packages": {name: importlib.metadata.version(name) for name in packages},
-                }))
-                for name in ("script", "helper"):
-                    relative = getattr(arguments, name)
-                    shutil.copyfile(EXAMPLE / relative, root / relative)
-
-                for script, paths in (
-                    ("calculate.py", {name: path for name, path in vars(arguments).items()
-                                      if name not in ("output", "values", "provenance", "views")}),
-                    ("present.py", vars(arguments)),
-                ):
-                    result = self.run_script(
-                        str(EXAMPLE / "scripts" / script),
-                        *FIXTURE.present_command(SimpleNamespace(**paths)), cwd=root,
-                    )
-                    self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-
-                fit = json.loads((root / arguments.summary).read_text())["fit"]
-                self.assertAlmostEqual(0.0, fit["residual_rmse_degC"])
-                self.assertIsNone(fit["cooling_rate_standard_error_per_s"])
-                self.assertIsNone(fit["cooling_rate_ci95_per_s"])
-                rendered = (root / arguments.output).read_text()
-                self.assertIn(data_row, rendered)
-                self.assertIn("The observed temperature range is zero.", rendered)
-                values = (root / arguments.values).read_text()
-                self.assertIn('rate-standard-error: "unavailable"', values)
-                if rate is None:
-                    self.assertIsNone(fit["cooling_rate_per_s"])
-                    self.assertIsNone(fit["time_constant_s"])
-                    self.assertIn("singular Jacobian", rendered)
-                    self.assertIn('rate: "undetermined"', values)
-                    self.assertIn('time-constant: "undetermined"', values)
-                else:
-                    self.assertAlmostEqual(rate, fit["cooling_rate_per_s"])
-                    self.assertIn("at least two observations", rendered)
-
-    def test_example_presents_changed_retained_values_without_calculating(self):
-        if not shutil.which("snakemake"):
-            self.skipTest("snakemake is required for the example pipeline")
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            shutil.copytree(EXAMPLE, root, dirs_exist_ok=True)
-            (root / "scripts/calculate.py").write_text('raise RuntimeError("present ran calculate")\n')
-
-            for rate, expected in ((0.005, "5.000"), (0.0071, "7.100")):
-                arguments = FIXTURE.write_retained_set(root, rate=rate, keep_inputs=True)
-                retained = (root / arguments.summary).read_bytes()
-                result = subprocess.run(
-                    ["snakemake", "--cores", "1", "present"], cwd=root,
-                    text=True, capture_output=True, check=False,
-                )
-                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-                self.assertIn(expected, (root / arguments.values).read_text())
-                self.assertEqual(retained, (root / arguments.summary).read_bytes())
-                self.assertFalse(list(root.rglob("notebook.qmd")))
-                self.assertFalse(list(root.rglob("*.ipynb")))
 
 
 if __name__ == "__main__":

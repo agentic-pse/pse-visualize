@@ -6,12 +6,9 @@ table- and axis-oriented plotting layer over TikZ and PGF. Raw PGF is an
 implementation layer; use it only when TikZ cannot express a required
 extension, not as a separate public workflow stage.
 
-See `latex-packages.md` for engine, preamble, package, and document-profile
-decisions. This reference owns figure backend, source, and rendering rules.
-When a figure needs routing, automatic layout, in-document overlays, domain
-symbols, multi-panel axes, uncertainty regions, or composition coordinates,
-consult the relevant section of `latex-extensions.md` before selecting
-libraries.
+See [latex-layout-and-qa](latex-layout-and-qa.md) for engine, preamble, package,
+library, and document-profile decisions. This reference owns figure backend,
+source, and rendering rules.
 
 ## Choose the backend
 
@@ -102,7 +99,5 @@ Official references: [PGF/TikZ](https://ctan.org/pkg/pgf), the
 [PGFPlots manual](https://tikz.dev/pgfplots/tutorial1).
 
 For label zones, connector routing, bounding-box clearance, profile-width
-checks, text-to-vector clearance, and page-by-page raster inspection, read
-`latex-layout-and-qa.md`.
-For exact installed package syntax, read `latex-manuals.md` and search the
-generated local manual cache.
+checks, text-to-vector clearance, package lookups (`kpsewhich` / `texdoc`), and
+page-by-page raster inspection, read [latex-layout-and-qa](latex-layout-and-qa.md).
