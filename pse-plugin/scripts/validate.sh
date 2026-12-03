@@ -47,7 +47,7 @@ export PYTHONDONTWRITEBYTECODE=1
 "$validation_python" -m unittest discover -s "$repository_root/tests" -p 'test_*.py' -v
 "$validation_python" "$repository_root/plugin/scripts/workflow/install_pse_hooks.py" --check
 
-prose_paths=("$repository_root/plugin/.codex-plugin" "$repository_root/plugin/.claude-plugin" "$repository_root/plugin/skills")
+prose_paths=("$repository_root/plugin/.codex-plugin" "$repository_root/plugin/.claude-plugin" "$repository_root/plugin/.antigravity-plugin" "$repository_root/plugin/skills")
 for optional in references assets README.md AGENTS.md; do
   [[ ! -e "$repository_root/plugin/$optional" ]] || prose_paths+=("$repository_root/plugin/$optional")
 done

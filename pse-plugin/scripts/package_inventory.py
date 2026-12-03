@@ -23,7 +23,7 @@ PACKAGES = (
             "digitize", "plot", "tikz", "flowsheet", "latex", "quarto", "beamer",
         ),
         "include": (
-            ".codex-plugin", ".claude-plugin", "BANNED.md", "LICENSE", "README.md",
+            ".codex-plugin", ".claude-plugin", ".antigravity-plugin", "BANNED.md", "LICENSE", "README.md",
             "assets", "references", "scripts", "skills",
         ),
     },
@@ -43,7 +43,8 @@ def source_root(item: dict) -> Path:
 
 def check_source(item: dict) -> None:
     root = source_root(item)
-    for manifest_path in (root / ".codex-plugin/plugin.json", root / ".claude-plugin/plugin.json"):
+    for host in (".codex-plugin", ".claude-plugin", ".antigravity-plugin"):
+        manifest_path = root / host / "plugin.json"
         manifest = json.loads(manifest_path.read_text())
         if manifest.get("name") != item["name"] or not manifest.get("description"):
             raise RuntimeError(f"{item['name']} requires its package name and description")

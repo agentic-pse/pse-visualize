@@ -26,6 +26,10 @@ class InstallScriptTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         for token in ("--target", "--copy", "--symlink", "--force", "--dry-run", "SKILL.md", "AGENTS.md"):
             self.assertIn(token, result.stdout)
+        # Antigravity finds a complete payload only in its plugin folders.
+        for target in ("~/.gemini/config/plugins/pse", ".agents/plugins/pse"):
+            self.assertIn(target, result.stdout)
+        self.assertNotIn(".gemini/skills", result.stdout)
 
     def test_dry_run_does_not_create_target_for_copy_or_symlink(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -52,11 +56,13 @@ class InstallScriptTests(unittest.TestCase):
             for expected in (
                 ".claude-plugin/plugin.json",
                 ".codex-plugin/plugin.json",
+                ".antigravity-plugin/plugin.json",
                 "BANNED.md",
                 "LICENSE",
                 "README.md",
                 "skills/setup/SKILL.md",
                 "references/hosts/generic.md",
+                "references/hosts/antigravity.md",
                 "scripts/workflow/check_readiness.py",
                 "assets/visualize/process-symbols/gallery.png",
             ):
