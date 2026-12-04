@@ -159,10 +159,10 @@ Return four parts:
    | Table S4 | 11–13 | Yes: Methods, model parameters | Compress | Tied rows follow one stated rule | 1.5 |
 
    Cited is `Yes` with the location, or `No`. The bucket is **Keep**, **Compress**, **Deposit-only**, or **Cut**. Saved pages are estimates until the trimmed supplement is rebuilt.
-3. **Two-tier pruning plan:** tiers sort trims by what could be lost, so safe savings need not wait for decisions.
-   - **Tier 1, zero-risk:** the reader loses no information, the main text stays unchanged, and no standing decision is touched. Candidates are uncited items that neither a reported result nor its reproduction needs, fixed or tied rows replaced by a rule that states their exact values, duplicate printings, layout and whitespace recovery, bibliography typography, and development history.
+3. **Two-tier pruning plan:** tiers sort trims by whether they could lose **needed information**, meaning anything a scientific claim, its reproduction, or a referee obligation depends on, so safe savings need not wait for decisions.
+   - **Tier 1, zero-risk:** no needed information is lost, the main text stays unchanged, and no standing decision is touched. Candidates are uncited items that carry no needed information, fixed or tied rows replaced by a rule that states their exact values, duplicate printings, layout and whitespace recovery, bibliography typography, and accounts of abandoned development work that no claim rests on.
    - **Tier 2, owner approval:** everything else, including deeper cuts, table merges that need main-text pointer updates, full tables or worked examples moved to the deposit, and any waived `STYLE.md` row, each cited explicitly. List these as separate decisions with their savings and cost to the reader. Write applies only those the owner approves.
-4. **What to protect:** governing equations, check values, identifiability and stability diagnostics, content a referee requested, and anything the sealed deposit does not already hold. Being uncited does not make an item disposable: when [methods reproducibility](scientific-writing.md#methods-reproducibility) needs it, keep it and propose the missing main-text pointer.
+4. **What to protect:** needed information, such as governing equations, check values, identifiability and stability diagnostics, and content a referee requested, above all where the sealed deposit does not already hold it. Absence from the deposit alone does not protect an item. Being uncited does not make an item disposable: when [methods reproducibility](scientific-writing.md#methods-reproducibility) needs it, keep it and propose the missing main-text pointer.
 
 ### Post-trim guard
 
