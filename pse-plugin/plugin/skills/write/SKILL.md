@@ -65,6 +65,10 @@ For any durable edit, run
 `python3 <plugin>/scripts/workflow/check_prose.py --root <project> <sources>`
 and handle its advisories as the [source scan procedure](../../references/workflow/manuscript-review.md#reader-facing-identifiers) says.
 
+After applying a story-tightness or supplement-pruning plan, hand the diff to an
+independent `pse:review` pass under the [post-trim guard](../../references/workflow/manuscript-review.md#post-trim-guard)
+before merge or submission.
+
 For a routine edit without a final checkpoint, verify the changed passage and
 run the project build only when the change affects rendering.
 

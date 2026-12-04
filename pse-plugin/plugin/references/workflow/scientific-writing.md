@@ -121,7 +121,7 @@ Start from the skeleton shared by published papers of the same type and venue:
 
 ## Supplement
 
-The supplement keeps the main text readable. Cite its derivations, term-by-term expansions, extra cases, full tables, data, and notebooks from the main text. Keep the problem statement, new model relations, and validation summaries for main claims in the main text. Archive reusable data separately as machine-readable files because PDF supplements hinder reuse and receive less scrutiny (ACS Guide 3.1.4).
+The supplement keeps the main text readable. Cite its derivations, term-by-term expansions, extra cases, full tables, data, and notebooks from the main text. Keep the problem statement, new model relations, and validation summaries for main claims in the main text. Archive reusable data separately as machine-readable files because PDF supplements hinder reuse and receive less scrutiny (ACS Guide 3.1.4). When a supplement has outgrown its use, plan the cuts with the [supplement page-budget audit](manuscript-review.md#supplement-page-budget-audit).
 
 ## Evidence guard
 
