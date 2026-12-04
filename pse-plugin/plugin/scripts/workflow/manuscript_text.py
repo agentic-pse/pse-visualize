@@ -26,7 +26,7 @@ DECLARATION = re.compile(
 # Administrative back matter, by whole title: a study of "public funding" is still science.
 _AVAILABLE = r"(?:(?:research|source|data|code|software|materials?)(?:\s*(?:,|and|&))*\s*)+"
 _BACK_MATTER = (
-    r"(?:funding|acknowledge?ments?|disclaimers?|disclosures?|declarations?(?:\s+of\s+[^.:]+)?"
+    r"(?:funding|acknowledge?ments?|disclaimers?|disclosures?|declarations?(?:\s+of\s+(?:competing|conflicts?|interests?|generative|AI)\b[^.:]*)?"
     r"|(?:conflicts?\s*of|competing(?:\s+financial)?|financial)\s*interests?"
     r"|(?:credit\s+)?author(?:s|s['’]|['’]s)?\s*contributions?|credit\s+authorship\s+contributions?|author\s+information"
     r"|" + _AVAILABLE + r"availability|availability\s+of\s+" + _AVAILABLE
@@ -314,10 +314,16 @@ def tex_events(text, links):
 CODE_COMMANDS = {"texttt", "code", "path", "nolinkurl", "lstinline", "mintinline", "verb"}
 
 
+MARKDOWN_CODE = re.compile(
+    r"(?P<block>^ {0,3}(?P<fence>`{3,}|~{3,})[^`\n]*\n.*?(?:^ {0,3}(?P=fence)[`~]*[ \t]*$|\Z))"
+    r"|(?<!`)(?P<ticks>`+)(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)(?P=ticks)(?!`)|<(?P<tag>code|kbd)>.*?</(?P=tag)>", re.S | re.M)
+
+
 def without_code(text, suffix):
     """Blank inline code, whose names are documented commands rather than prose labels."""
     if suffix != ".tex":
-        return hide(r"(?<!`)(`{1,2})(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)\1(?!`)|<(code|kbd)>.*?</\2>", text, re.S)
+        # Fenced blocks stay intact: their reader tracks the fence lines.
+        return MARKDOWN_CODE.sub(lambda match: match[0] if match["block"] else blank(match[0]), text)
 
     def transform(match, source):
         name, start, end = match[1], match.start(), match.end()

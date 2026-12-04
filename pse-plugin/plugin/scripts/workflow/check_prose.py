@@ -362,8 +362,11 @@ IDENTIFIERS = {
                      r")[a-z0-9]+(?:[-_][a-z0-9]+)+(?![\w/-]|\.\w))",
 }
 # A slug named as a command documents the software.
-COMMAND_BEFORE = re.compile(r"\b(?:command|script|executable|invok(?:e|es|ed|ing)|execut(?:e|es|ed|ing))\s+$", re.I)
-COMMAND_AFTER = re.compile(r"\s+(?:command|subcommand|script|executable|CLI)\b", re.I)
+# "Run x" is an instruction; "in run x" names a run.
+COMMAND_BEFORE = re.compile(
+    r"\b(?:command|script|executable|invok(?:e|es|ed|ing)|execut(?:e|es|ed|ing)"
+    r"|(?<!\bin )(?<!\bof )(?<!\bfor )(?<!\bfrom )(?<!\bthe )run(?:s|ning)?)\s+$", re.I)
+COMMAND_AFTER = re.compile(r"\s+(?:(?:command|subcommand|script|executable|CLI)\b|--[a-z0-9])", re.I)
 # Code-style numbers in prose (scientific-writing.md#equations-quantities-and-units).
 PRINT_FORM = re.compile(r"(?<![\w.])(?:0|[1-9]\d*)(?:\.\d+)?[eE][-+]?\d+(?![\w.])|\d\s*\*\s*\d|(?<![\w.])\d+(?:\.\d+)?[kM](?!\w)")
 SUPERSCRIPT = str.maketrans("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789")
@@ -780,7 +783,11 @@ QUALIFIER = re.compile(
     + _SCOPED + r"\s+(?:[\w-]+\s+){0,3}?" + _SCOPE_NOUN + r"\b"
     r"|" + _INNER + r"{1,4}?" + _SCOPED + r"\b(?!\s+(?:at|by|with|using|from|as|through|via|to)\b)"
     r"|(?:(?:all|any|each|every)\s+)?regular\s+(?:[\w-]+\s+)?(?:branch(?:es)?|regions?|regimes?|domains?)\b"
-    r"|(?:same\s+)?(?:stated|declared)\s+(?:scope|limits?|bounds|domain|conditions|assumptions|caveats)\b)", re.I)
+    r"|(?:same\s+)?(?:stated|declared)\s+(?:scope|limits?|bounds|domain|conditions|assumptions|caveats)\b)"
+    r"(?:\s+(?:for|of|with|in|at|above|below|between|near)\s+.*)?", re.I)  # the limit's own object, such as "for methane"
+NEGATION = re.compile(r"\b(?:not|no|never|neither|nor|none|cannot|without|fail(?:s|ed)?|\w+n['’]t)\b", re.I)
+CLAUSE_BREAK = re.compile(r"[,;:()]|\b(?:and|but|while|whereas|although|though|because)\b", re.I)
+INTERJECTION = re.compile(r",\s*(?:however|therefore|thus|in general|generally|in fact)\s*,", re.I)
 ARTICLES = re.compile(r"\b(?:the|an?|these|those)\s+")
 # Commentary on the manuscript's own history or candor, which a reader outside the project cannot use.
 META_COMMENTARY = re.compile(
@@ -792,6 +799,9 @@ META_COMMENTARY = re.compile(
     r"|\b(?:requested\s+by|at\s+the\s+request\s+of|in\s+response\s+to)\s+(?:an?|the|one)\s+(?:\w+\s+)?(?:referee|reviewer)s?\b", re.I)
 _TERM = r"\d*\.\d+\s*[·×*]?\s*[A-Za-z](?![A-Za-z0-9])"
 WEIGHTED_SUM = re.compile(r"(?<![\w.])(?:" + _TERM + r"|\d+(?:\.\d+)?)(?:\s*[+−-]\s*" + _TERM + r")+")
+# A letter after one of these nouns labels a place or choice, not a quantity.
+LETTER_LABEL = re.compile(r"\b(?:options?|sections?|cases?|steps?|panels?|appendix|appendices|figures?|tables?|methods?|parts?|routes?"
+                          r"|stages?|types?|groups?|pages?|runs?|items?|columns?|rows?)\s+\(?[A-Za-z]\)?(?![A-Za-z0-9])", re.I)
 SCORING = re.compile(r"\b(?:rank|scor|heuristic|priorit|tie-?break)\w*", re.I)
 VERIFICATION_TABLE = re.compile(
     r"\bulps?\b|\bstencils?\b|\bround-?off\b|\bfinite[- ]differences?\b|\bchecksums?\b|\bresiduals?\b|\bverification\b", re.I)
@@ -888,12 +898,17 @@ def markdown_passages(path):
 
 
 def introduces(symbol, text):
-    """Whether the text defines a one-letter symbol in words, by an equality, or as an index."""
+    """Whether the text explicitly defines a one-letter symbol, alone or in a list of symbols."""
+    text = LETTER_LABEL.sub(" ", text)
+    verb = r"(?:=|(?:is|are|be|denotes?|represents?|means?|stands?\s+for|counts?|index(?:es)?)\b)"
     token = rf"(?<![A-Za-z0-9\\]){symbol}(?![A-Za-z0-9])"
+    if symbol in "aA":  # an article precedes a noun
+        token += rf"(?!\s+(?!{verb}|(?:and|or|the|in|as|for|to)\b)[A-Za-z]{{2,}})"
+    listed = r"(?:\s*(?:,|,?\s*\b(?:and|or)\b)\s*(?:the\s+(?:[A-Za-z-]{2,}\s+){1,3})?[A-Za-z](?![A-Za-z0-9]))*"
     return bool(re.search(
-        rf"\b(?i:where|here|let|with|denot\w*|defin\w*|symbols?)\b[^.;]*?{token}"
-        rf"|{token}\s*(?:=|,?\s*(?:is|are|denotes?|represents?|means|stands\s+for|counts|indexes)\b|-?\s*th\b)"
-        rf"|\b(?!(?i:the|and|for|from|than|plus|over|of|to|in|at|on|or)\b)[A-Za-z]{{2,}}[\s(]+{token}", text))
+        rf"\b(?i:where|here|let|with|denot\w*|defin\w*|symbols?|parameters?|variables?|weights?|coefficients?"
+        rf"|index|indices|indicators?|terms?|factors?)\b[^.;]*?{token}"
+        rf"|{token}{listed}\s*,?\s*{verb}|{token}\s*-?\s*th\b", text))
 
 
 def sentence_residue(sentences, introduced):
@@ -917,17 +932,19 @@ def sentence_residue(sentences, introduced):
             if internal and (missing := sorted(symbol for symbol in symbols
                                                if not any(introduces(symbol, part) for part in introduced))):
                 yield sentence.finding("heuristic-formula",
-                                       f"hand-set formula {match[0]!r} with undefined {', '.join(missing)}: "
+                                       f"hand-set formula {match[0]!r}, no definition found for {', '.join(missing)}: "
                                        "define and motivate its terms, or cut it",
                                        WRITING + "scientific-prose", repr(match[0]))
 
 
 def qualifier_phrases(kind, text):
-    """Yield (start, phrase) for scope qualifiers, and for whole hedged statements in body text."""
+    """Yield (start, phrase, negated) for scope qualifiers, and for whole hedged statements in body text."""
     # shortcut: exact phrases after dropping articles; paraphrased echoes need a read.
     text = text.rstrip(" .!?")
     scoped = list(QUALIFIER.finditer(text))
-    yield from ((match.start(), match[0]) for match in scoped)
+    for match in scoped:
+        clause = CLAUSE_BREAK.split(INTERJECTION.sub(" ", text[:match.start()]))[-1]
+        yield match.start(), match[0], bool(NEGATION.search(clause))
     if kind != "paragraph":  # parallel captions may share a whole statement
         return
     for match in re.finditer(r"[^;]+", text):
@@ -935,7 +952,7 @@ def qualifier_phrases(kind, text):
         statement = re.sub(r"^\s*(?:[A-Za-z]+\s+)?[A-Za-z]+,\s+", "", match[0]).strip()
         if (len(WORDS.findall(statement)) >= 4 and HEDGE.search(statement)
                 and not any(match.start() <= item.start() < match.end() for item in scoped)):
-            yield match.start(), statement
+            yield match.start(), statement, False
 
 
 def qualifier_echoes(echoes):
@@ -972,7 +989,8 @@ def table_dump_findings(sources, paths, roles, expansions, roots):
     consumed = set()  # fragments already counted inside a parent's table
     found = []
     for path, (text, _, _, error) in sources.items():
-        if error or roles[paths[path]] != "supplement":
+        if (error or roles[paths[path]] != "supplement"
+                or not any(path.is_relative_to(root) for root in roots)):
             continue
         for block in TABLE_BLOCK.finditer(text):
             content = included_text(path, block.start(), block.end(), sources, roots, consumed)
@@ -1067,7 +1085,13 @@ def manuscript_findings(events, roles, styles, repeated, *, claims=False, raw_ca
                 heading = passage
             continue
         words = len(WORDS.findall(passage.text))
-        administrative = back_matter or bool(kind == "paragraph" and RUN_IN_BACK_MATTER.match(passage.text))
+        if kind == "paragraph" and abstract is None and not back_matter and RUN_IN_BACK_MATTER.match(passage.text):
+            # A run-in label opens back matter as a heading does, so the section before it ends here.
+            if section_end and HEDGE.search(section_end.text):
+                yield ending(section_end)
+            section_end = None
+            conclusions = False
+            back_matter = True
         if kind in {"cell", "note", "caption"}:
             limit = 12 if kind == "cell" else 60
             label = {"cell": "table cell", "note": "table note", "caption": "caption"}[kind]
@@ -1089,7 +1113,7 @@ def manuscript_findings(events, roles, styles, repeated, *, claims=False, raw_ca
                 yield passage.finding("paragraph-density",
                                       f"paragraph density: {values} values in {words} words (over 6)",
                                       WRITING + "argument")
-            if claims and words >= 40 and not administrative and not NUMERIC_VALUE.search(passage.text):
+            if claims and words >= 40 and not back_matter and not NUMERIC_VALUE.search(passage.text):
                 raw_chunk = _raw_paragraph_text(passage, raw_cache)
                 if (
                     not CLAIM_CITATION.search(raw_chunk)
@@ -1109,15 +1133,15 @@ def manuscript_findings(events, roles, styles, repeated, *, claims=False, raw_ca
             yield ending(sentences[-1], "caption")
         if kind == "cell":
             introduced.append(f"symbol {passage.text}" if len(passage.text.strip()) == 1 else passage.text)
-        if kind == "paragraph" and sentences and not administrative:
+        if kind == "paragraph" and sentences and not back_matter:
             section_end = sentences[-1]
         if kind in {"paragraph", "caption", "note"}:
             yield from sentence_residue(sentences, introduced)
             place = "abstract" if in_abstract else heading or passage.path
             for sentence in sentences:
-                for start, phrase in qualifier_phrases(kind, " ".join(sentence.text.split())):
+                for start, phrase, negated in qualifier_phrases(kind, " ".join(sentence.text.split())):
                     key = ARTICLES.sub("", phrase.casefold())
-                    echoes[document, roles[sentence.path], key].setdefault((sentence, start, phrase), place)
+                    echoes[document, roles[sentence.path], key, negated].setdefault((sentence, start, phrase), place)
         for sentence in sentences:
             count = len(WORDS.findall(sentence.text))
             if count > 60 and kind != "cell":
