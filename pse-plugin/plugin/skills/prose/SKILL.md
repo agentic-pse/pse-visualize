@@ -1,6 +1,6 @@
 ---
 name: prose
-description: "Inspect scientific writing read-only. Use when checking clarity, banned language, revision meaning, a rejected draft, a report-like manuscript, or final cohesion. Routine wording or citation edits go to write; claim support to review."
+description: "Inspect scientific writing read-only. Use when checking clarity, banned language, revision meaning, a rejected draft, a report-like manuscript, story tightness, supplement bloat, or final cohesion. Routine wording or citation edits go to write; claim support to review."
 metadata:
   pse-kind: "supporting"
   pse-family: "supporting"
@@ -33,6 +33,10 @@ Follow the [story-spine triggers](../../references/workflow/manuscript-review.md
 [manuscript structure review](../../references/workflow/manuscript-review.md#manuscript-structure-review)
 and [internal referee procedure](../../references/workflow/manuscript-review.md#internal-referee-rounds)
 when the manuscript assignment calls for them.
+For a mature manuscript, run the paragraph-by-paragraph
+[story-tightness audit](../../references/workflow/manuscript-review.md#story-tightness-audit) when asked to tighten or polish its story,
+and the [supplement page-budget audit](../../references/workflow/manuscript-review.md#supplement-page-budget-audit)
+when asked to shorten or prune its supplement. Return the plan with its required [post-trim guard](../../references/workflow/manuscript-review.md#post-trim-guard).
 
 For an explicit final manuscript check, follow the
 [final manuscript checkpoint](../../references/workflow/manuscript-review.md#final-manuscript-checkpoint).
