@@ -362,10 +362,7 @@ IDENTIFIERS = {
                      r")[a-z0-9]+(?:[-_][a-z0-9]+)+(?![\w/-]|\.\w))",
 }
 # A slug named as a command documents the software.
-# "Run x" is an instruction; "in run x" names a run.
-COMMAND_BEFORE = re.compile(
-    r"\b(?:command|script|executable|invok(?:e|es|ed|ing)|execut(?:e|es|ed|ing)"
-    r"|(?<!\bin )(?<!\bof )(?<!\bfor )(?<!\bfrom )(?<!\bthe )run(?:s|ning)?)\s+$", re.I)
+COMMAND_BEFORE = re.compile(r"\b(?:command|script|executable|invok(?:e|es|ed|ing)|execut(?:e|es|ed|ing))\s+$", re.I)
 COMMAND_AFTER = re.compile(r"\s+(?:(?:command|subcommand|script|executable|CLI)\b|--[a-z0-9])", re.I)
 # Code-style numbers in prose (scientific-writing.md#equations-quantities-and-units).
 PRINT_FORM = re.compile(r"(?<![\w.])(?:0|[1-9]\d*)(?:\.\d+)?[eE][-+]?\d+(?![\w.])|\d\s*\*\s*\d|(?<![\w.])\d+(?:\.\d+)?[kM](?!\w)")
@@ -906,7 +903,7 @@ def introduces(symbol, text):
         token += rf"(?!\s+(?!{verb}|(?:and|or|the|in|as|for|to)\b)[A-Za-z]{{2,}})"
     listed = r"(?:\s*(?:,|,?\s*\b(?:and|or)\b)\s*(?:the\s+(?:[A-Za-z-]{2,}\s+){1,3})?[A-Za-z](?![A-Za-z0-9]))*"
     return bool(re.search(
-        rf"\b(?i:where|here|let|with|denot\w*|defin\w*|symbols?|parameters?|variables?|weights?|coefficients?"
+        rf"\b(?i:where|let|with|denot\w*|defin\w*|symbols?|parameters?|variables?|weights?|coefficients?"
         rf"|index|indices|indicators?|terms?|factors?)\b[^.;]*?{token}"
         rf"|{token}{listed}\s*,?\s*{verb}|{token}\s*-?\s*th\b", text))
 
