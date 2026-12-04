@@ -23,6 +23,22 @@ DECLARATION = re.compile(
     r"\b(?:funding|disclaimers?|conflicts? of interest|competing interests?|"
     r"declarations? of (?:competing interest|interest)|disclosures?)\b", re.I
 )
+# Administrative back matter, by whole title: a study of "public funding" is still science.
+_AVAILABLE = r"(?:(?:research|source|data|code|software|materials?)(?:\s*(?:,|and|&))*\s*)+"
+_BACK_MATTER = (
+    r"(?:funding|acknowledge?ments?|disclaimers?|disclosures?|declarations?(?:\s+of\s+[^.:]+)?"
+    r"|(?:conflicts?\s*of|competing(?:\s+financial)?|financial)\s*interests?"
+    r"|(?:credit\s+)?author(?:s|s['’]|['’]s)?\s*contributions?|credit\s+authorship\s+contributions?|author\s+information"
+    r"|" + _AVAILABLE + r"availability|availability\s+of\s+" + _AVAILABLE
+    + r"|ethics|ethical\s+approval|ethics\s+approval|(?:informed\s+)?consent(?:\s+(?:to|for)\s+\w+)?)"
+)
+_BACK_MATTER_TITLE = (r"(?:statements?\s+(?:of|on)\s+)?" + _BACK_MATTER + r"(?:\s*(?:,|and|&)+\s*" + _BACK_MATTER
+                      + r")*(?:\s+(?:statements?|sources?|information))?")
+BACK_MATTER = re.compile(r"\s*(?:[\dA-Z]+(?:\.\d+)*\.?\s+)?" + _BACK_MATTER_TITLE + r"\s*[.:]?\s*(?:\{[^}]*\}\s*)?", re.I)
+RUN_IN_BACK_MATTER = re.compile(r"[\s*_]*" + _BACK_MATTER_TITLE + r"[\s*_]*[.:]", re.I)
+# Publisher classes set the same sections as environments or commands.
+BACK_MATTER_NAMES = (r"funding|acknowledge?ments?|acks?|disclaimer|disclosures?|conflictsofinterest|competinginterests?|"
+                     r"authorcontributions?|dataavailability|codeavailability|ethics")
 UNPRINTED = {
     "author": 1, "affiliation": 1, "affil": 1, "institute": 1, "address": 1,
     "orcid": 1, "orcidlink": 1, "orcidID": 1, "thanks": 1, "email": 1,
@@ -223,6 +239,7 @@ def tex_sources(paths):
 SECTION = re.compile(r"\\(?:" + HEADING + r")\*?(?![A-Za-z])")
 BOUNDARY = re.compile(
     INCLUDE.pattern + r"|\\(?:" + HEADING + r"|captionof|caption|tablefootnote|par)\*?(?![A-Za-z])"
+    r"|\\(?:begin\{)?(?P<back>" + BACK_MATTER_NAMES + r")(?![A-Za-z])\*?\}?"
     r"|\\(?P<edge>begin|end)\{(?P<env>" + TABULAR + "|" + EQUATION_ENV
     + r"|document|abstract|tablenotes|(?:table|figure)\*?|threeparttable)\}|\n[ \t]*\n"
 )
@@ -256,6 +273,8 @@ def tex_events(text, links):
         command = match[0]
         if match.start() in links:
             yield "include", match.start(), position, links[match.start()]
+        elif match["back"]:
+            yield "back matter", match.start("back"), match.end("back"), None
         elif SECTION.fullmatch(command):
             if arg := group(text, options(text, position)):
                 position = arg[2]
@@ -290,3 +309,27 @@ def tex_events(text, links):
         elif match["env"] == "abstract":
             yield match["edge"] + " abstract", match.start(), position, None
     yield "paragraph", position, limit, None
+
+
+CODE_COMMANDS = {"texttt", "code", "path", "nolinkurl", "lstinline", "mintinline", "verb"}
+
+
+def without_code(text, suffix):
+    """Blank inline code, whose names are documented commands rather than prose labels."""
+    if suffix != ".tex":
+        return hide(r"(?<!`)(`{1,2})(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)\1(?!`)|<(code|kbd)>.*?</\2>", text, re.S)
+
+    def transform(match, source):
+        name, start, end = match[1], match.start(), match.end()
+        if name in CODE_COMMANDS:
+            argument = options(source, end)
+            if name == "mintinline" and (language := group(source, argument)):
+                argument = language[2]
+            if arg := group(source, argument):
+                return arg[2], blank(source[start:arg[2]])
+            if name in {"verb", "lstinline", "mintinline"} and (
+                    literal := re.compile(r"([^\sA-Za-z])[^\n]*?\1").match(source, argument)):
+                return literal.end(), blank(source[start:literal.end()])
+        return end, match[0]
+
+    return commands(text, transform)

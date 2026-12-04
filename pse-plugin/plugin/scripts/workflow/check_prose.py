@@ -20,7 +20,8 @@ import tomllib
 from pse_hook_common import CONTEXT, glossary_paths, has_source, markdown_tables, read_glossaries, split_scope
 
 from manuscript_text import (
-    DECLARATION, SECTION, TABULAR, group, hide, options, prepare_tex, tex_events, tex_sources, tex_visible,
+    BACK_MATTER, DECLARATION, INCLUDE, RUN_IN_BACK_MATTER, SECTION, TABULAR,
+    group, hide, options, prepare_tex, tex_events, tex_sources, tex_visible, without_code,
 )
 
 TEXT_SUFFIXES = {".json", ".md", ".qmd", ".tex", ".toml", ".yaml", ".yml"}
@@ -360,6 +361,9 @@ IDENTIFIERS = {
                      r"(?=[\w-]*(?<![a-z0-9])(?:bench(?:mark)?|packet|campaign|fixture)s?(?![a-z0-9]|-scale))"
                      r")[a-z0-9]+(?:[-_][a-z0-9]+)+(?![\w/-]|\.\w))",
 }
+# A slug named as a command documents the software.
+COMMAND_BEFORE = re.compile(r"\b(?:command|script|executable|invok(?:e|es|ed|ing)|execut(?:e|es|ed|ing))\s+$", re.I)
+COMMAND_AFTER = re.compile(r"\s+(?:command|subcommand|script|executable|CLI)\b", re.I)
 # Code-style numbers in prose (scientific-writing.md#equations-quantities-and-units).
 PRINT_FORM = re.compile(r"(?<![\w.])(?:0|[1-9]\d*)(?:\.\d+)?[eE][-+]?\d+(?![\w.])|\d\s*\*\s*\d|(?<![\w.])\d+(?:\.\d+)?[kM](?!\w)")
 SUPERSCRIPT = str.maketrans("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789")
@@ -657,6 +661,11 @@ def density_warnings(path, lines):
                               "use the conditions table and result plot principle (scientific-writing.md#argument)", number)
 
 
+def identifier(path, location, category, value):
+    return Finding(path, location, category.replace(" ", "-"),
+                   f"{category} {value!r} (manuscript-review.md#reader-facing-identifiers)", label=repr(value))
+
+
 def identifier_findings(paths, *, style, notices, sources=None, expansions=None, styles=None):
     files = (item for path in paths for item in (path.rglob("*") if path.is_dir() else [path]))
     for path in files:
@@ -666,9 +675,9 @@ def identifier_findings(paths, *, style, notices, sources=None, expansions=None,
             _, labels, exemptions, _ = styles[path] if styles is not None else style.for_file(path)
             suffix = path.suffix.lower()
             if suffix == ".pptx":
-                lines = numeric_lines = list(slide_text(path))
+                lines = numeric_lines = uncoded = list(slide_text(path))
             elif suffix == ".py":
-                lines = numeric_lines = list(figure_text(path))
+                lines = numeric_lines = uncoded = list(figure_text(path))
             else:
                 if suffix == ".tex" and sources:
                     text = sources[path.resolve()][0]
@@ -679,23 +688,31 @@ def identifier_findings(paths, *, style, notices, sources=None, expansions=None,
                     text, macros = path.read_text(encoding="utf-8"), {}
                 lines = list(visible_lines(text, suffix, macros=macros))
                 numeric_lines = visible_lines(text, suffix, math=True, macros=macros)
+                uncoded = visible_lines(without_code(text, suffix), suffix, macros={
+                    name: without_code(body, suffix) for name, body in macros.items()})
+            uncoded = [(location, hide(LINK_TARGET, line)) for location, line in uncoded if line is not None]
+            for location, line in uncoded:
+                for match in re.finditer(IDENTIFIERS["internal slug"], line):
+                    if match[0] in labels or COMMAND_BEFORE.search(line[:match.start()]) or COMMAND_AFTER.match(line, match.end()):
+                        continue
+                    yield identifier(path, location, "internal slug", match[0])
             for location, line in lines:
                 if line is None:
                     notices.append(f"{path}:{location}: incomplete scan: dynamic figure label; inspect assembled figure")
                     continue
                 line = hide(LINK_TARGET, line)
                 for category, pattern in IDENTIFIERS.items():
+                    if category == "internal slug":  # reported above, outside inline code
+                        continue
                     for match in re.finditer(pattern, line):
                         value = match[0]
-                        if category in {"run/fit label", "internal slug"} and value in labels:
+                        if category == "run/fit label" and value in labels:
                             continue
                         if category == "hash" and re.fullmatch(r"[0-9a-fA-F]+", value) and not (re.search(r"\d", value) and re.search(r"[a-f]", value, re.I)):
                             continue
                         if category == "repository path" and not looks_like_path(value):
                             continue
-                        yield Finding(path, location, category.replace(" ", "-"),
-                                      f"{category} {value!r} (manuscript-review.md#reader-facing-identifiers)",
-                                      label=repr(value))
+                        yield identifier(path, location, category, value)
             yield from numerical_warnings(path, lines, numeric_lines, exemptions)
             if suffix in {".md", ".qmd", ".tex"}:
                 yield from density_warnings(path, visible_lines(text, suffix, prose_only=True, macros=macros))
@@ -748,21 +765,23 @@ CLAIM_REFERENCE = re.compile(
 )
 
 
-# Qualifier phrases whose repetition across sections marks defensive boilerplate.
+# Qualifier phrases whose repetition across sections marks defensive boilerplate. Each match holds the
+# whole limit: its polarity, quantifier, and object, so different limits never share a phrase.
 _SCOPED = r"(?:tested|examined|studied|considered|investigated|inspected|explored|surveyed|assessed)"
 _INNER = r"(?:(?!(?:is|are|was|were|be|been|has|have|had|and|we)\b)[\w-]+\s+)"
+_SCOPE_NOUN = (r"(?:ranges?|conditions|cases?|systems?|domains?|versions?|temperatures|pressures|compositions|mixtures?|regions?"
+               r"|windows?|sets?|intervals?|limits?|configurations?|samples?|points?|grids?|states?|models?|materials|codes?"
+               r"|solvers?|species|compounds?|datasets?)")
 QUALIFIER = re.compile(
-    r"\b(?:in|on|at|for|within|under|over|across|among|throughout|to)\s+"
-    r"(?:(?:the|an?|all|any|these|those|each|every|our)\s+)?(?:"
-    + _SCOPED + r"\s+[\w-]+"
-    r"|" + _INNER + r"{1,3}?" + _SCOPED + r"\b(?!\s+(?:at|by|with|using|from|as|through|via|to)\b)"
-    r"|regular\s+(?:[\w-]+\s+)?(?:branch(?:es)?|regions?|regimes?|domains?)\b"
-    r"|(?:same\s+)?(?:stated|declared)\s+(?:scope|limits?|bounds|domain|conditions|assumptions|caveats)\b)"
-    r"|\bto\s+(?:the\s+best\s+of\s+)?our\s+knowledge\b"
-    r"|\b(?:we\s+)?(?:make\s+no|do\s+not|does\s+not)\s+claim\b"
-    r"|\b(?:do|does)\s+not\s+(?:by\s+(?:itself|themselves)\s+)?(?:establish|imply|guarantee|prove|demonstrate)\s+[\w-]+\s+[\w-]+"
-    r"|\bshould\s+be\s+interpreted\s+with\s+caution\b", re.I)
-ARTICLES = re.compile(r"\b(?:the|an?|all|any|these|those|each|every|our)\s+")
+    r"\b(?:make\s+no\s+claims?|(?:do|does)\s+not\s+(?:claim|(?:by\s+(?:itself|themselves)\s+)?"
+    r"(?:establish|imply|guarantee|prove|demonstrate)))\b.*"
+    r"|\b(?:(?:not|only|except|never|even|mostly)\s+)?"
+    r"(?:in|on|at|for|within|under|over|across|among|throughout|to)\s+(?:(?:the|an?|these|those|our)\s+)?(?:"
+    + _SCOPED + r"\s+(?:[\w-]+\s+){0,3}?" + _SCOPE_NOUN + r"\b"
+    r"|" + _INNER + r"{1,4}?" + _SCOPED + r"\b(?!\s+(?:at|by|with|using|from|as|through|via|to)\b)"
+    r"|(?:(?:all|any|each|every)\s+)?regular\s+(?:[\w-]+\s+)?(?:branch(?:es)?|regions?|regimes?|domains?)\b"
+    r"|(?:same\s+)?(?:stated|declared)\s+(?:scope|limits?|bounds|domain|conditions|assumptions|caveats)\b)", re.I)
+ARTICLES = re.compile(r"\b(?:the|an?|these|those)\s+")
 # Commentary on the manuscript's own history or candor, which a reader outside the project cannot use.
 META_COMMENTARY = re.compile(
     r"\b(?:we|the authors)\s+(?:apologi[sz]e|regret)\b"
@@ -774,7 +793,6 @@ META_COMMENTARY = re.compile(
 _TERM = r"\d*\.\d+\s*[·×*]?\s*[A-Za-z](?![A-Za-z0-9])"
 WEIGHTED_SUM = re.compile(r"(?<![\w.])(?:" + _TERM + r"|\d+(?:\.\d+)?)(?:\s*[+−-]\s*" + _TERM + r")+")
 SCORING = re.compile(r"\b(?:rank|scor|heuristic|priorit|tie-?break)\w*", re.I)
-SYMBOLS_DEFINED = re.compile(r"\b(?:where|denot\w*|defin\w*|with\s+(?!a\b)[A-Za-z]\b)", re.I)
 VERIFICATION_TABLE = re.compile(
     r"\bulps?\b|\bstencils?\b|\bround-?off\b|\bfinite[- ]differences?\b|\bchecksums?\b|\bresiduals?\b|\bverification\b", re.I)
 TABLE_BLOCK = re.compile(r"\\begin\{((?:sideways)?table\*?|" + TABULAR + r")\}.*?\\end\{\1\}", re.S)
@@ -869,40 +887,55 @@ def markdown_passages(path):
         previous = number
 
 
-def sentence_residue(sentences):
-    """Find commentary and scoring formulas that only the project's developers can read."""
+def introduces(symbol, text):
+    """Whether the text defines a one-letter symbol in words, by an equality, or as an index."""
+    token = rf"(?<![A-Za-z0-9\\]){symbol}(?![A-Za-z0-9])"
+    return bool(re.search(
+        rf"\b(?i:where|here|let|with|denot\w*|defin\w*|symbols?)\b[^.;]*?{token}"
+        rf"|{token}\s*(?:=|,?\s*(?:is|are|denotes?|represents?|means|stands\s+for|counts|indexes)\b|-?\s*th\b)"
+        rf"|\b(?!(?i:the|and|for|from|than|plus|over|of|to|in|at|on|or)\b)[A-Za-z]{{2,}}[\s(]+{token}", text))
+
+
+def sentence_residue(sentences, introduced):
+    """Find commentary and scoring formulas that only the project's developers can read.
+
+    `introduced` is the document's earlier text; this paragraph's text is appended to it.
+    """
     texts = [" ".join(sentence.text.split()) for sentence in sentences]
-    for index, (sentence, text) in enumerate(zip(sentences, texts)):
+    # A formula's own terms do not define its symbols.
+    introduced.append(WEIGHTED_SUM.sub(" ", " ".join(texts)))
+    for sentence, text in zip(sentences, texts):
         if match := META_COMMENTARY.search(text):
             yield sentence.finding("meta-commentary", f"meta-commentary {match[0]!r}: state the science, not the manuscript's history",
                                    WRITING + "scientific-prose", repr(match[0]))
-        # shortcut: look for symbol definitions in this and the next sentence; later definitions need a read.
-        match = WEIGHTED_SUM.search(text)
-        if not match:
-            continue
-        undefined_score = SCORING.search(text) and not SYMBOLS_DEFINED.search(" ".join(texts[index:index + 2]))
-        # Hand-set coefficients on an index, outside any equation, are implementation detail even when defined.
-        symbols = re.findall(_TERM, match[0])
-        indexed = (len(symbols) > 1 and any(term[-1] in "ijk" for term in symbols)
-                   and not text[:match.start()].rstrip().endswith("="))
-        if undefined_score or indexed:
-            yield sentence.finding("heuristic-formula",
-                                   f"hand-set formula {match[0]!r}: define and motivate its terms, or cut it",
-                                   WRITING + "scientific-prose", repr(match[0]))
+        for match in WEIGHTED_SUM.finditer(text):
+            symbols = {term[-1] for term in re.findall(_TERM, match[0])}
+            # Either a score, or hand-set weights on an index outside any equation.
+            internal = SCORING.search(text) or (
+                len(symbols) > 1 and symbols & set("ijk") and not text[:match.start()].rstrip().endswith("="))
+            # shortcut: definitions are read in this document's prose and table cells; check other files by eye.
+            if internal and (missing := sorted(symbol for symbol in symbols
+                                               if not any(introduces(symbol, part) for part in introduced))):
+                yield sentence.finding("heuristic-formula",
+                                       f"hand-set formula {match[0]!r} with undefined {', '.join(missing)}: "
+                                       "define and motivate its terms, or cut it",
+                                       WRITING + "scientific-prose", repr(match[0]))
 
 
 def qualifier_phrases(kind, text):
-    """Yield (start, phrase) for scope qualifiers, and for whole hedged clauses in body text."""
+    """Yield (start, phrase) for scope qualifiers, and for whole hedged statements in body text."""
     # shortcut: exact phrases after dropping articles; paraphrased echoes need a read.
+    text = text.rstrip(" .!?")
     scoped = list(QUALIFIER.finditer(text))
     yield from ((match.start(), match[0]) for match in scoped)
-    if kind != "paragraph":  # parallel captions may share a whole clause
+    if kind != "paragraph":  # parallel captions may share a whole statement
         return
-    for match in re.finditer(r"[^;:,()]+", text):
-        clause = match[0].strip(" .!?")
-        if (len(WORDS.findall(clause)) >= 4 and HEDGE.search(clause)
+    for match in re.finditer(r"[^;]+", text):
+        # Drop an opener such as "However,"; keep the rest, because a list after a comma can carry the limit.
+        statement = re.sub(r"^\s*(?:[A-Za-z]+\s+)?[A-Za-z]+,\s+", "", match[0]).strip()
+        if (len(WORDS.findall(statement)) >= 4 and HEDGE.search(statement)
                 and not any(match.start() <= item.start() < match.end() for item in scoped)):
-            yield match.start(), clause
+            yield match.start(), statement
 
 
 def qualifier_echoes(echoes):
@@ -918,22 +951,49 @@ def qualifier_echoes(echoes):
                 WRITING + "revision-fidelity", f"{phrase!r} ×{len(uses)} in {sections} sections")
 
 
-def table_dump_findings(path, text, macros):
+def included_text(path, start, end, sources, roots, consumed, stack=()):
+    """Return a source span with its literal includes expanded, staying inside the given folders."""
+    text, _, links, _ = sources[path]
+    pieces = []
+    for match in INCLUDE.finditer(text, start, end):
+        pieces.append(text[start:match.start()])
+        start = match.end()
+        child = links.get(match.start())
+        if (child not in sources or sources[child][3] or child in (*stack, path)
+                or not any(child.is_relative_to(root) for root in roots)):
+            continue
+        consumed.add(child)
+        pieces.append(included_text(child, 0, len(sources[child][0]), sources, roots, consumed, (*stack, path)))
+    return "".join(pieces) + text[start:end]
+
+
+def table_dump_findings(sources, paths, roles, expansions, roots):
     """Flag long blocks of raw numbers in a supplement; a page of rows belongs in the deposit."""
-    # shortcut: rows are counted inside one table environment; rows read from a separate file need a rendered read.
-    for block in TABLE_BLOCK.finditer(text):
-        rows = 0
-        for row in re.split(r"\\\\(?:\s*\[[^\]]*\])?", block[0]):
-            cells = [tex_visible(cell, macros, math=True) for cell in re.split(r"(?<!\\)&", row)]
-            numeric = sum(bool(re.search(r"\d", cell)) and not re.search(r"[A-Za-z]{3}", cell) for cell in cells)
-            rows += numeric >= 2 and 2 * numeric >= len(cells)
-        verification = bool(VERIFICATION_TABLE.search(tex_visible(block[0], macros)))
-        if rows >= (VERIFICATION_ROWS if verification else RAW_ROWS):
+    consumed = set()  # fragments already counted inside a parent's table
+    found = []
+    for path, (text, _, _, error) in sources.items():
+        if error or roles[paths[path]] != "supplement":
+            continue
+        for block in TABLE_BLOCK.finditer(text):
+            content = included_text(path, block.start(), block.end(), sources, roots, consumed)
             line = text.count("\n", 0, block.start()) + 1
-            yield Finding(path, str(line), "table-dump",
-                          f"supplement table dump: {rows} rows of {'verification output' if verification else 'raw numbers'}; "
-                          "print what a reader needs and move machine-readable records to the deposit "
-                          f"({WRITING}supplement)", line + block[0].count("\n"), f"{path}:{line} ({rows} rows)")
+            found.extend((path, finding) for finding in table_dump(
+                paths[path], line, line + block[0].count("\n"), content, expansions[path]))
+    yield from (finding for path, finding in found if path not in consumed)
+
+
+def table_dump(path, line, end, content, macros):
+    rows = 0
+    for row in re.split(r"\\\\(?:\s*\[[^\]]*\])?", content):
+        cells = [tex_visible(cell, macros, math=True) for cell in re.split(r"(?<!\\)&", row)]
+        numeric = sum(bool(re.search(r"\d", cell)) and not re.search(r"[A-Za-z]{3}", cell) for cell in cells)
+        rows += numeric >= 2 and 2 * numeric >= len(cells)
+    verification = bool(VERIFICATION_TABLE.search(tex_visible(content, macros)))
+    if rows >= (VERIFICATION_ROWS if verification else RAW_ROWS):
+        yield Finding(path, str(line), "table-dump",
+                      f"supplement table dump: {rows} rows of {'verification output' if verification else 'raw numbers'}; "
+                      "print what a reader needs and move machine-readable records to the deposit "
+                      f"({WRITING}supplement)", end, f"{path}:{line} ({rows} rows)")
 
 
 RESIDUE_KINDS = {*(category.replace(" ", "-") for category in IDENTIFIERS), "meta-commentary", "heuristic-formula"}
@@ -970,6 +1030,8 @@ def editorial_health(findings):
 def manuscript_findings(events, roles, styles, repeated, *, claims=False, raw_cache=None, echoes=None, document=None):
     abstract = None
     heading = None
+    back_matter = False  # funding, acknowledgments, and similar sections close no argument
+    introduced = []
     in_abstract = False
     section_end = None
     conclusions = False
@@ -983,30 +1045,29 @@ def manuscript_findings(events, roles, styles, repeated, *, claims=False, raw_ca
             return "Abstract"
         return " ".join(heading.text.split()) if heading else f"{passage.path.name} before first heading"
 
-    def in_declaration():
-        return heading is not None and DECLARATION.search(heading.text)
-
     def ending(sentence, place="closing"):
         return sentence.finding(
             "caveat-ending", "caveat ending: read the final sentence against the main finding",
             WRITING + "emphasis-in-proportion", f"{section_name(sentence)} {place}")
 
     for kind, passage in events:
-        if kind in {"section", "begin abstract", "end abstract"}:
-            if section_end and HEDGE.search(section_end.text) and not in_declaration():
+        if kind in {"section", "back matter", "begin abstract", "end abstract"}:
+            if section_end and HEDGE.search(section_end.text):
                 yield ending(section_end)
             section_end = None
             conclusions = kind == "section" and bool(CONCLUSIONS.match(passage.text))
-            if kind == "end abstract" or (abstract is not None and kind == "section"):
+            if kind == "end abstract" or (abstract is not None and kind in {"section", "back matter"}):
                 yield from abstract_findings(abstract, styles)
                 abstract = None
             if kind == "begin abstract" or (kind == "section" and passage.text.casefold() == "abstract"):
                 abstract = []
             in_abstract = abstract is not None
-            if kind == "section":
+            back_matter = kind == "back matter" or (kind == "section" and bool(BACK_MATTER.fullmatch(passage.text)))
+            if kind in {"section", "back matter"}:
                 heading = passage
             continue
         words = len(WORDS.findall(passage.text))
+        administrative = back_matter or bool(kind == "paragraph" and RUN_IN_BACK_MATTER.match(passage.text))
         if kind in {"cell", "note", "caption"}:
             limit = 12 if kind == "cell" else 60
             label = {"cell": "table cell", "note": "table note", "caption": "caption"}[kind]
@@ -1028,7 +1089,7 @@ def manuscript_findings(events, roles, styles, repeated, *, claims=False, raw_ca
                 yield passage.finding("paragraph-density",
                                       f"paragraph density: {values} values in {words} words (over 6)",
                                       WRITING + "argument")
-            if claims and words >= 40 and not in_declaration() and not NUMERIC_VALUE.search(passage.text):
+            if claims and words >= 40 and not administrative and not NUMERIC_VALUE.search(passage.text):
                 raw_chunk = _raw_paragraph_text(passage, raw_cache)
                 if (
                     not CLAIM_CITATION.search(raw_chunk)
@@ -1046,14 +1107,16 @@ def manuscript_findings(events, roles, styles, repeated, *, claims=False, raw_ca
         sentences = list(passage.sentences())
         if kind == "caption" and sentences and HEDGE.search(sentences[-1].text):
             yield ending(sentences[-1], "caption")
-        if kind == "paragraph" and sentences:
+        if kind == "cell":
+            introduced.append(f"symbol {passage.text}" if len(passage.text.strip()) == 1 else passage.text)
+        if kind == "paragraph" and sentences and not administrative:
             section_end = sentences[-1]
         if kind in {"paragraph", "caption", "note"}:
-            yield from sentence_residue(sentences)
+            yield from sentence_residue(sentences, introduced)
             place = "abstract" if in_abstract else heading or passage.path
             for sentence in sentences:
                 for start, phrase in qualifier_phrases(kind, " ".join(sentence.text.split())):
-                    key = " ".join(CLAUSE_TOKEN.findall(ARTICLES.sub("", phrase.casefold())))
+                    key = ARTICLES.sub("", phrase.casefold())
                     echoes[document, roles[sentence.path], key].setdefault((sentence, start, phrase), place)
         for sentence in sentences:
             count = len(WORDS.findall(sentence.text))
@@ -1078,7 +1141,7 @@ def manuscript_findings(events, roles, styles, repeated, *, claims=False, raw_ca
                             sentence.path, sentence.line + sentence.text.count("\n", 0, offset), clause))
     if abstract is not None:
         yield from abstract_findings(abstract, styles)
-    if section_end and HEDGE.search(section_end.text) and not in_declaration():
+    if section_end and HEDGE.search(section_end.text):
         yield ending(section_end)
 
 
@@ -1220,9 +1283,8 @@ def main() -> int:
                                                     claims=args.claims, raw_cache=raw_cache, echoes=echoes,
                                                     document=path.resolve().parent))
         findings.extend(qualifier_echoes(echoes))
-        for path, (text, _, _, error) in sources.items():
-            if not error and roles[paths[path]] == "supplement":
-                findings.extend(table_dump_findings(paths[path], text, expansions[path]))
+        findings.extend(table_dump_findings(sources, paths, roles, expansions,
+                                            {args.root.resolve(), *(path.parent for path in documents)}))
         for occurrences in repeated.values():
             if len(occurrences) >= 3:
                 for passage in occurrences.values():
