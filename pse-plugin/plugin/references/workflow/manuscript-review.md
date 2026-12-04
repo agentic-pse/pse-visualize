@@ -48,11 +48,29 @@ Prose and Review remain read-only: read and check the applicable record and retu
 
 Keep terminology preferences out of [standing editorial decisions](#standing-editorial-decisions). Deterministic project avoid rules live only in the `## Prose avoid rules` table that `check_prose.py` reads ([scientific project records](scientific-projects.md)). Apply plugin-wide and scoped prose checks, citations, structure, and the selected document profile when a scientific document is prepared.
 
+## Framing and currency check
+
+Before a whole-manuscript draft, rewrite, structural revision, or inspection, check two things that local edits never reveal. Report each gap to the author; neither stops the work, and readers without write access change nothing.
+
+- **The parent argument frames the paper:** read the document's `STYLE.md` section for a linked parent or dissertation framing brief such as `FRAMING.md`. If the paper is known to feed a dissertation or collection and no brief is linked, warn that its framing may drift from the parent argument, and ask for the pointer. Look for the parent in the project's own records; do not infer one.
+- **Benchmarks stay anchored, capabilities stay current:** for a [software paper](scientific-writing.md#skeletons-by-paper-type), compare the version the manuscript names with the current release in the software's repository (package metadata such as `pyproject.toml`, and release tags). List major capabilities released since the benchmark version that are verified there by tests or a reference case, so the author can note them in Implementation, Scope, or Conclusions with the version that has them. Every benchmark value and table keeps the exact version that produced it; a newer release never relabels an old measurement. If the repository or its tags cannot be read, report the comparison as unchecked.
+
 ## Prose inspection
 
 For file-backed input, Prose runs the [source scan](#reader-facing-identifiers) with the available project glossary and personal configuration before semantic inspection. Pasted input without a declared repository-relative path receives plugin-wide and contextual inspection only; state that path-scoped project and personal rules were not checked, and create no surrogate file.
 
 Routine Prose findings identify the smallest exact span, classify it as `required correction` or `contextual judgment call`, cite the rule source, and explain the scientific or communication consequence. Apply the [scientific prose principles](scientific-writing.md#scientific-prose). Those prose patterns are not evidence of authorship: Prose returns no AI probability, detector score, or authorship verdict and never optimizes text for a detector.
+
+### Whole-manuscript inspection
+
+**Value before defects:** a read that lists only defects teaches writers to defend the paper instead of presenting it. After the [framing and currency check](#framing-and-currency-check), every whole-manuscript inspection reports two sections before any local fix, even when one finds nothing:
+
+1. **Strengths and headline visibility:** what is novel, valuable, and practical in this work, and whether those results lead the Abstract, Introduction, Results, and Conclusions. Name each headline result that is buried behind a disclaimer, a table, or a late paragraph, and where it should move, holding the move to the [evidence guard](scientific-writing.md#evidence-guard).
+2. **Subtraction and de-jargoning:** what to cut or move to the deposit: developmental jargon, internal repository or solver history, echoes of earlier referee rounds, and raw tables in the [supplement](scientific-writing.md#supplement). A candidate for removal here must still pass [revision fidelity](scientific-writing.md#revision-fidelity).
+
+Then list local fixes that pass the [materiality of manuscript findings](#materiality-of-manuscript-findings). These sections are short defaults; when the owner asks for a full plan, use the [late-stage audits](#late-stage-audits), whose reports already contain both and need no second copy.
+
+**Dismissal needs a scientific reason:** to dismiss a `caveat-ending` or `unanchored-paragraph` advisory, state why the science needs the passage as written, such as a bound the final claim is false without, or a definition that carries no evidence of its own. "Intentional" or "retained from a prior referee round" records history, not a reason.
 
 ### Routine corrections
 
@@ -74,7 +92,9 @@ python3 <plugin>/scripts/workflow/check_prose.py --root <project> [--config <per
 
 where `<plugin>` is the directory holding `skills/`, on explicit sources including manuscript files, figure scripts, and deck `.tex`/`.pptx` files. Use the printed reference for each advisory. The CLI follows literal `\input` and `\include` commands; name separate supplements as scan inputs. The same channel carries code-style print forms ([numbers in print](scientific-writing.md#equations-quantities-and-units)) and roundoff-scale detail ([fitness for purpose](numerical-testing.md#fitness-for-purpose)). Advisories never change CLI exit status or block the Stop hook; terminology violations still do. Because the Stop hook scans only files changed in the session and may miss script-generated outputs, run the explicit scan before delivery.
 
-Only explicit owner approval can exempt an exact run/fit label. In the named `STYLE.md` section, use semicolon-separated repository-relative paths/globs in both `Sources:` and `Scope`, and a nonempty `Authority` (see [Standing editorial decisions](#standing-editorial-decisions)). Both `Sources:` and `Scope` must match. Approval is case-sensitive and exact (`F4` does not approve `F4-0`) and cannot suppress issue/path/hash findings or terminology failures. Missing `STYLE.md` implies no approvals; malformed approval rows warn and suppress nothing; external editorial pointers require semantic inspection and are not followed automatically.
+The scan opens with an **Editorial Health Summary** when it finds repeated qualifiers, caveat endings by section, unanchored paragraphs (with `--claims`), internal residue (identifiers, slugs, meta-commentary, and hand-set formulas), or long raw tables in a supplement. Read it first; the individual advisories follow with their locations.
+
+Only explicit owner approval can exempt an exact run/fit label or internal slug. In the named `STYLE.md` section, use semicolon-separated repository-relative paths/globs in both `Sources:` and `Scope`, and a nonempty `Authority` (see [Standing editorial decisions](#standing-editorial-decisions)). Both `Sources:` and `Scope` must match. Approval is case-sensitive and exact (`F4` does not approve `F4-0`) and cannot suppress issue/path/hash findings or terminology failures. Missing `STYLE.md` implies no approvals; malformed approval rows warn and suppress nothing; external editorial pointers require semantic inspection and are not followed automatically.
 
 Extraction is deliberately bounded: TeX uses line-based command stripping and `begin`/`end` tracking (multiline arguments and custom macros require assembled-document inspection); Markdown/Quarto keeps visible link text, quoted prose, and simple monospace labels while hiding code, math, and non-caption metadata; Python inspects literal text at figure-label calls without executing code (dynamic expressions and syntax errors emit incomplete-scan advisories); PowerPoint joins text runs in slide paragraphs and table cells (malformed archives warn). Images, embedded chart/SmartArt labels, notes, and macro-expanded text require visual inspection even when the scan is quiet. Executable patterns live only in `check_prose.py`; this section owns the editorial rule and approval requirements.
 
@@ -106,6 +126,17 @@ Across the current round, including accumulated routine edits, read the spine wh
 
 Trace each promised question from the Introduction to its answer in the Results headings and displays, in order, and reconcile that story with the abstract and Conclusions. Apply the [evidence guard](scientific-writing.md#evidence-guard) to every “each”, “only”, and “confirmed” against the least supportive section or chapter. Apply [methods reproducibility](scientific-writing.md#methods-reproducibility) to the headline deliverable and the [display and caption principles](scientific-writing.md#shared-article-requirements) to central tables so an engineer can use them from the paper alone.
 
+### Subtraction and emphasis pass
+
+**Consolidate before adding again:** each round of local fixes can be correct while their sum buries the paper. Run this pass, instead of another additive patch, when a manuscript has been through two or more revision rounds since its last consolidation, or when an inspection finds repeated qualifiers, caveat endings in the Abstract, Conclusions, or several sections, or a paper that reads as an audit log. The Editorial Health Summary of the [source scan](#reader-facing-identifiers) points to these patterns; its counts are prompts to read, not limits to meet.
+
+1. List each repeated qualifier with every location, and keep the one that defines the term or sets the scope.
+2. Remove or shorten the other copies under [revision fidelity](scientific-writing.md#revision-fidelity), and close sections on the finding ([emphasis in proportion](scientific-writing.md#emphasis-in-proportion)).
+3. Cut or move the developmental material, and lift the headline results into the positions they earned.
+4. Leave the passages that [standing decisions](#standing-editorial-decisions) protect, and return any conflict to the owner.
+
+Prose returns these moves as a plan and Write applies them. The [post-trim guard](#post-trim-guard) then checks the result, because removing a qualifier is a scientific edit.
+
 ## Storyline report
 
 Reviewers report each mismatch with its location and consequence within their assignment. The lead alone closes the round with one report from the assembled manuscript and applicable reviews, marking undecided entries:
@@ -118,7 +149,15 @@ Reviewers report each mismatch with its location and consequence within their as
 
 ## Internal referee rounds
 
-Grade a readability-and-proportion row in the referee brief against the measured model papers, with a word or page budget when length is at issue. In the writer brief, name the contribution and the points needing a single home under [Fixing a review finding](scientific-writing.md#fixing-a-review-finding). Each request adding material names its destination; the lead triages requests by what the argument needs and reports main-text word count or display count changes when length or display count is at issue.
+Grade a readability-and-proportion row in the referee brief against the measured model papers, with a word or page budget when length is at issue. In the writer brief, name the contribution and the points needing a single home under [Fixing a review finding](scientific-writing.md#fixing-a-review-finding). Each request adding material names its destination; the lead triages requests by what the argument needs and reports main-text word count or display count changes when length or display count is at issue. After a second round, the lead checks the [subtraction and emphasis](#subtraction-and-emphasis-pass) triggers before briefing another.
+
+### Materiality of manuscript findings
+
+**A finding must change something a reader relies on:** [fitness for purpose](numerical-testing.md#fitness-for-purpose) applies to review findings as it does to numbers. A finding justifies **Revise**, or a required correction, only if it changes scientific truth, reproducibility, a claim boundary, or reader comprehension, and it says which. Omit other points, such as preferred wording, or list them once as non-blocking. A reviewer rewarded for finding something always finds something, so without this bar a mature manuscript never finishes.
+
+**Bound once, then trust the bound:** do not recommend a defensive qualifier that repeats a scope boundary already stated cleanly in Methods or Scope. Ask for a local restatement only when the claim, read in place, would be false without it, and name the misreading.
+
+When no material finding remains, return the clean verdict, **Supported** or `PSE prose is clear.`, with any non-blocking notes after it. A clean verdict on a strong paper is a complete review.
 
 ## Late-stage audits
 
@@ -220,4 +259,4 @@ Example review row:
 
 Keep summaries under the project's existing build or review-output path. A small repository-local checker may verify source identity, order, identifier coverage, allowed judgment values, and unresolved items, but must never assign ideas, themes, relationships, or coherence judgments from keywords, length, or mechanical proxies. PSE supplies no universal LaTeX parser or second manuscript edition.
 
-Return **Revise** with exact identifiers when the inspection is stale, omits current coverage, or leaves weak or broken relationships unresolved; routine building remains available. A second independent Prose inspection is needed only under existing scientific risk rules or for disputed weak/broken links. Cohesion inspection does not establish scientific truth or replace evidence review and investigator promotion.
+Return **Revise** with exact identifiers when the inspection is stale, omits current coverage, or leaves [material](#materiality-of-manuscript-findings) weak or broken relationships unresolved; routine building remains available. A second independent Prose inspection is needed only under existing scientific risk rules or for disputed weak/broken links. Cohesion inspection does not establish scientific truth or replace evidence review and investigator promotion.

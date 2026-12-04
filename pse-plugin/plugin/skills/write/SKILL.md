@@ -28,7 +28,9 @@ Follow the [project prose authorities](../../references/workflow/manuscript-revi
 and the applicable standing editorial decisions.
 For manuscripts, follow [structure review](../../references/workflow/manuscript-review.md#manuscript-structure-review)
 and use the [story-spine triggers](../../references/workflow/manuscript-review.md#story-spine-read)
-to select reviews for revisions.
+to select reviews for revisions, including the [subtraction and emphasis pass](../../references/workflow/manuscript-review.md#subtraction-and-emphasis-pass)
+after several rounds. Before substantive manuscript work, run the
+[framing and currency check](../../references/workflow/manuscript-review.md#framing-and-currency-check) and report its warnings.
 For an internal referee round, use the [brief, triage, and reporting procedure](../../references/workflow/manuscript-review.md#internal-referee-rounds).
 
 Inspect the accepted question, formulation, methods, evidence, retained results,
@@ -65,7 +67,7 @@ For any durable edit, run
 `python3 <plugin>/scripts/workflow/check_prose.py --root <project> <sources>`
 and handle its advisories as the [source scan procedure](../../references/workflow/manuscript-review.md#reader-facing-identifiers) says.
 
-After applying a story-tightness or supplement-pruning plan, hand the diff to an
+After applying a story-tightness, supplement-pruning, or subtraction plan, hand the diff to an
 independent `pse:review` pass under the [post-trim guard](../../references/workflow/manuscript-review.md#post-trim-guard)
 before merge or submission.
 
