@@ -27,7 +27,13 @@ Prose owns writing quality, [prose inspection](../../references/workflow/manuscr
 [editorial compliance](../../references/workflow/manuscript-review.md#editorial-compliance)
 against applicable [standing decisions](../../references/workflow/manuscript-review.md#standing-editorial-decisions),
 story-spine checks, and final cohesion. Scientific claim support and display accuracy belong to `pse:review`.
-For a whole manuscript, apply [emphasis in proportion](../../references/workflow/scientific-writing.md#emphasis-in-proportion)
+For a whole manuscript, start with the [framing and currency check](../../references/workflow/manuscript-review.md#framing-and-currency-check)
+and report strengths and headline visibility, then subtraction and de-jargoning, before local fixes, as the
+[whole-manuscript inspection](../../references/workflow/manuscript-review.md#whole-manuscript-inspection) says.
+Hold findings to the [materiality bar](../../references/workflow/manuscript-review.md#materiality-of-manuscript-findings), and
+after several revision rounds or signs of audit-log drift, return a
+[subtraction and emphasis pass](../../references/workflow/manuscript-review.md#subtraction-and-emphasis-pass).
+Apply [emphasis in proportion](../../references/workflow/scientific-writing.md#emphasis-in-proportion)
 and the [display and caption principles](../../references/workflow/scientific-writing.md#shared-article-requirements).
 Follow the [story-spine triggers](../../references/workflow/manuscript-review.md#story-spine-read) and use the
 [manuscript structure review](../../references/workflow/manuscript-review.md#manuscript-structure-review)
@@ -43,6 +49,7 @@ For an explicit final manuscript check, follow the
 For file-backed drafts, run `scripts/workflow/check_prose.py --claims` as a content-before-polish pre-pass to flag unanchored prose paragraphs alongside [prose inspection](../../references/workflow/manuscript-review.md#prose-inspection), and run `scripts/sources/verify_citations.py` when checking `.bib` citation metadata against Crossref, DataCite, OpenAlex, and arXiv ([bibliography snapshot](../../references/workflow/manuscript-review.md#bibliography-snapshot)).
 For slide decks, inspect writing clarity, editorial compliance, and slide-level structure read-only against
 [slide-decks](../../references/visualize/slide-decks.md) and the project's deck decisions.
-When no routine finding remains, return `PSE prose is clear.` Prose does not edit.
+Give a scientific reason for each dismissed caveat-ending or unanchored-paragraph advisory.
+When no material finding remains, return `PSE prose is clear.` Prose does not edit.
 Route corrections to `pse:write`, which may request the
 [verification read](../../references/workflow/manuscript-review.md#routine-corrections).
