@@ -58,6 +58,48 @@ Body text.
             self.assertIn("Second overlay.", " ".join(overlay))
             self.assertEqual("2", overlay[-1])
 
+    def test_flowsheet_gallery_and_examples_build_as_vector_pdfs(self):
+        # build.sh downloads this pinned binary when it is absent; the test must not.
+        if not (Path.home() / ".local/bin/typst-0.15.1").is_file():
+            self.skipTest("typst 0.15.1 is unavailable at ~/.local/bin/typst-0.15.1")
+        if not shutil.which("kpsewhich"):
+            self.skipTest("kpsewhich is unavailable")
+        for font in ("lmroman10-regular.otf", "latinmodern-math.otf"):
+            if subprocess.run(["kpsewhich", font], capture_output=True).returncode:
+                self.skipTest(f"{font} is unavailable")
+
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "process-symbols"
+            # Leave the committed PDFs behind so only a fresh build can satisfy the checks.
+            shutil.copytree(ROOT / "plugin/assets/visualize/process-symbols", project,
+                            ignore=shutil.ignore_patterns("*.pdf", "*.png"))
+            sources = [project / "gallery.typ", *sorted((project / "examples").glob("*.typ"))]
+            self.assertGreater(len(sources), 1)
+            for source in sources:
+                with self.subTest(figure=source.name):
+                    build = subprocess.run(
+                        ["bash", "scripts/build.sh", str(source.relative_to(project))],
+                        cwd=project, capture_output=True, text=True,
+                    )
+                    if "failed to download package" in build.stderr:
+                        self.skipTest(f"CeTZ is not cached and cannot be downloaded: {build.stderr}")
+                    self.assertEqual(0, build.returncode, build.stdout + build.stderr)
+                    self.assertGreater(source.with_suffix(".pdf").stat().st_size, 0)
+
+            for tool in ("pdffonts", "pdfimages"):
+                if not shutil.which(tool):
+                    self.skipTest(f"figures compiled, but {tool} is unavailable to inspect them")
+            for pdf in (source.with_suffix(".pdf") for source in sources if source.with_suffix(".pdf").is_file()):
+                with self.subTest(pdf=pdf.name):
+                    fonts = subprocess.check_output(["pdffonts", str(pdf)], text=True).splitlines()[2:]
+                    self.assertTrue(fonts, "no fonts listed")
+                    for font in fonts:
+                        self.assertRegex(font, r"\+(LMRoman|LatinModernMath)")
+                        self.assertNotIn("Type 3", font)
+                        self.assertEqual("yes", font.split()[-5], f"font is not embedded: {font}")
+                    images = subprocess.check_output(["pdfimages", "-list", str(pdf)], text=True).splitlines()[2:]
+                    self.assertEqual([], images)
+
     def test_matplotlib_project_style_renders_scoped_group_mapping(self):
         if importlib.util.find_spec("matplotlib") is None:
             self.skipTest("matplotlib is required for the selected style rendering check")
