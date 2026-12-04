@@ -2,7 +2,9 @@
 set -euo pipefail
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-validation_python="${PSE_VALIDATION_PYTHON-$(command -v python3 || true)}"
+default_python="$repository_root/.venv/bin/python"
+[[ -x "$default_python" ]] || default_python="$(command -v python3 || true)"
+validation_python="${PSE_VALIDATION_PYTHON-$default_python}"
 if [[ -n "$validation_python" && "$validation_python" != */* ]]; then
   validation_python="$(command -v "$validation_python" || true)"
 fi
@@ -58,8 +60,10 @@ if rg -n '\[TODO|TODO:' --glob '!scripts/validate.sh' "$repository_root/plugin";
   exit 1
 fi
 
-bash -n "$repository_root/../install.sh" "$repository_root/scripts/validate.sh" "$repository_root/scripts/sync-live.sh" \
-  "$repository_root/plugin/scripts/visualize/check-latex-toolchain.sh" \
-  "$repository_root/plugin/assets/visualize/project/quarto/render.sh" \
-  "$repository_root/plugin/assets/visualize/process-symbols/scripts/build.sh"
+# `bash -n` reads only its first file argument, so check each script separately.
+shell_scripts="$(git -C "$repository_root/.." ls-files --full-name -- '*.sh')"
+[[ -n "$shell_scripts" ]] || { printf 'No tracked shell scripts found to check.\n' >&2; exit 1; }
+while IFS= read -r script; do
+  bash -n "$repository_root/../$script"
+done <<<"$shell_scripts"
 printf 'PSE family validation passed.\n'

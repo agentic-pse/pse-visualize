@@ -152,6 +152,27 @@ class InstallScriptTests(unittest.TestCase):
             self.assertEqual("my project\n", readme.read_text(encoding="utf-8"))
             self.assertEqual("print('keep')\n", model.read_text(encoding="utf-8"))
 
+    def test_public_hygiene_check_rejects_home_paths_and_unlisted_repositories(self):
+        # Split literals keep this tracked file clean under the same check.
+        home, owner = "/ho" + "me/", "tanner" + "polley/"
+        cases = {
+            f"see {home}alice/data.csv": 1,
+            "see /Us" + "ers/alice/data.csv": 1,
+            "see C:\\Us" + "ers\\alice": 1,
+            f"https://github.com/{owner}epcsaft-other": 1,
+            f"git@github.com:{owner}other.git": 1,
+            f"{home}<user>/ {home}test ~/data https://host/home/page": 0,
+            f"https://github.com/{owner}agentic-pse.git and {owner}epcsaft.": 0,
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as directory:
+                (Path(directory) / "note.md").write_text(text + "\n", encoding="utf-8")
+                subprocess.run(["git", "init", "-q"], cwd=directory, check=True)
+                subprocess.run(["git", "add", "-A"], cwd=directory, check=True)
+                result = subprocess.run(["bash", str(REPO_ROOT / ".github/check-public-hygiene.sh")],
+                                        cwd=directory, text=True, capture_output=True, check=False)
+                self.assertEqual(expected, result.returncode, result.stdout + result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
