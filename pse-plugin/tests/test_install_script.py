@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,14 +13,53 @@ PLUGIN_SOURCE = REPO_ROOT / "pse-plugin/plugin"
 
 
 class InstallScriptTests(unittest.TestCase):
-    def run_install(self, *args: str) -> subprocess.CompletedProcess[str]:
+    def setUp(self) -> None:
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.home = Path(home.name)
+        self.profile = self.home / ".agents/role-profiles/pse.json"
+
+    def run_install(self, *args: str, home: str | None = None) -> subprocess.CompletedProcess[str]:
+        env = {**os.environ, "HOME": str(self.home) if home is None else home}
         return subprocess.run(
             ["bash", str(INSTALL_SCRIPT), *args],
             cwd=REPO_ROOT,
+            env=env,
             text=True,
             capture_output=True,
             check=False,
         )
+
+    def test_role_profile_is_seeded_once_and_never_overwritten(self):
+        template = (PLUGIN_SOURCE / "assets/workflow/role-models.json").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            dry = self.run_install("--dry-run", "--copy", "--target", str(Path(directory) / "dry"))
+            self.assertEqual(0, dry.returncode, dry.stderr)
+            self.assertIn("[dry-run] Would install PSE role profile", dry.stdout)
+            self.assertFalse((self.home / ".agents").exists())
+
+            res = self.run_install("--symlink", "--target", str(Path(directory) / "link"))
+            self.assertEqual(0, res.returncode, res.stderr)
+            self.assertEqual(template, self.profile.read_text(encoding="utf-8"))
+            self.assertFalse(self.profile.is_symlink())
+
+            self.profile.write_text('{"schemaVersion": 1, "roles": {}}\n', encoding="utf-8")
+            again = self.run_install("--copy", "--target", str(Path(directory) / "copy"))
+            self.assertEqual(0, again.returncode, again.stderr)
+            self.assertIn("Kept existing PSE role profile", again.stdout)
+            self.assertEqual('{"schemaVersion": 1, "roles": {}}\n', self.profile.read_text(encoding="utf-8"))
+
+            # A user's symlinked profile, even a dangling one, is kept as is.
+            self.profile.unlink()
+            self.profile.symlink_to(Path(directory) / "dotfiles-pse.json")
+            kept = self.run_install("--copy", "--target", str(Path(directory) / "copy2"))
+            self.assertEqual(0, kept.returncode, kept.stderr)
+            self.assertTrue(self.profile.is_symlink())
+            self.assertFalse(self.profile.exists())
+
+            no_home = self.run_install("--copy", "--target", str(Path(directory) / "copy3"), home="")
+            self.assertEqual(0, no_home.returncode, no_home.stderr)
+            self.assertIn("Skipped PSE role profile", no_home.stdout)
 
     def test_help_documents_modes_and_examples(self):
         result = self.run_install("--help")
