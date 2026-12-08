@@ -60,7 +60,7 @@ For T1 venue classes under any engine, set Latin Modern sans and typewriter imme
 
 ### Toolchain preflight and package lookup
 
-TinyTeX with LuaLaTeX is the default profile; existing pdfLaTeX/XeLaTeX projects keep their configured engine. Verify TinyTeX with `scripts/visualize/check-latex-toolchain.sh` (install via `quarto install tinytex --update-path` if authorized). Check exact installed packages and manuals with `kpsewhich <file.sty>`, `tlmgr info <package>`, or `texdoc --list <package>`, and reproduce uncertain syntax in a minimal document rather than guessing options. Fallback build for an isolated LuaLaTeX source:
+TinyTeX with LuaLaTeX is the default profile; existing pdfLaTeX/XeLaTeX projects keep their configured engine. Verify the house TeX toolchain with `python3 scripts/workflow/check_readiness.py --latex-toolchain` (install TinyTeX via `quarto install tinytex --update-path` if authorized). Check exact installed packages and manuals with `kpsewhich <file.sty>`, `tlmgr info <package>`, or `texdoc --list <package>`, and reproduce uncertain syntax in a minimal document rather than guessing options. Fallback build for an isolated LuaLaTeX source:
 
 ```bash
 latexmk -lualatex -interaction=nonstopmode -halt-on-error main.tex

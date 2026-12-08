@@ -29,7 +29,7 @@ by default, passes `--no-execute`, and uses private caches for Quarto, Deno,
 and TeX. Keep render hooks out of configuration and profiles. For a configured
 PDF view, pass `--to pdf`. The wrapper disables automatic TeX package
 installation. Check the existing TinyTeX installation with
-`scripts/visualize/check-latex-toolchain.sh`.
+`python3 scripts/workflow/check_readiness.py --latex-toolchain`.
 
 ## Quarto documentation
 

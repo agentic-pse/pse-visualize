@@ -281,12 +281,53 @@ def report() -> str:
     return "\n".join(lines)
 
 
+def run_latex_toolchain_check() -> int:
+    """Standalone CLI for the PSE house LaTeX toolchain check (single owner for check-latex-toolchain.sh)."""
+    status = latex_check()
+    if not status.startswith("ready (") or not status.endswith(")"):
+        print(f"PSE LaTeX toolchain check failed: {status}", file=sys.stderr)
+        print("Setup: quarto install tinytex --update-path", file=sys.stderr)
+        return 1
+    distribution = status[len("ready (") : -1]
+    lualatex = shutil.which("lualatex")
+    quarto = shutil.which("quarto")
+    kpsewhich = shutil.which("kpsewhich")
+    engine = ""
+    if lualatex:
+        res = subprocess.run([lualatex, "--version"], capture_output=True, text=True, errors="replace", timeout=15, check=False)
+        engine = res.stdout.splitlines()[0].strip() if res.stdout.splitlines() else ""
+    manager = ""
+    if quarto:
+        res = subprocess.run([quarto, "--version"], capture_output=True, text=True, errors="replace", timeout=15, check=False)
+        manager = res.stdout.strip()
+    print("PSE LaTeX toolchain ready")
+    print(f"distribution: {distribution}")
+    print(f"engine: {engine}")
+    print(f"manager: Quarto {manager}")
+    if kpsewhich and kpsewhich_present("sfrm1000.pfb", kpsewhich):
+        print("cm-super: present")
+    else:
+        print(
+            "cm-super: missing; pdfLaTeX T1 Computer Modern may fall back to bitmap fonts without Type 1 coverage "
+            "(install cm-super or use lmodern).",
+            file=sys.stderr,
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="print the same report as JSON")
+    parser.add_argument(
+        "--latex-toolchain",
+        action="store_true",
+        help="run the strict PSE house LaTeX toolchain preflight and exit non-zero if incomplete",
+    )
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")  # Windows code pages may lack a character.
+    if args.latex_toolchain:
+        return run_latex_toolchain_check()
     print(json.dumps({"platform": sys.platform, "sections": sections()}, indent=2) if args.json else report())
     return 0
 
