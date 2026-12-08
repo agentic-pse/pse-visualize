@@ -34,7 +34,9 @@ connect named anchors (`"unit.outlet"`, `"next.inlet"`), and use the semantic
 stream helpers, all as the README's
 [available symbols](../../assets/visualize/process-symbols/README.md#available-symbols) and
 [figure style](../../assets/visualize/process-symbols/README.md#figure-style) define them.
-Apply the [PFD and BFD conventions](../../references/visualize/process-diagrams.md#pfd-and-bfd-conventions),
+Apply the [PFD and BFD conventions](../../references/visualize/process-diagrams.md#pfd-and-bfd-conventions)
+and, for a diagram of a flowsheet model, the
+[model diagram rules](../../references/visualize/process-diagrams.md#diagrams-of-a-model),
 then [compile and check](../../references/visualize/process-diagrams.md#compile-and-check)
 the figure. Return source, output, provenance, and checks to the owning PSE
 workflow stage.

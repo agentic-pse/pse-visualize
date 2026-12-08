@@ -84,7 +84,7 @@ $$
 - **Read displays in both directions** (ACS Guide 4.1.2, 4.2.3): cite displays in order of first mention, with a sentence interpreting each display and each decision-bearing panel or row.
 - **Scientific provenance:** present data source, equations, parameter values, units, assumptions, comparison basis, and uncertainty. Trace data to their origin and include comparison with published values as part of the evidence (Bazyleva et al. 2021; Cummings et al. 2009).
 - **Result-led captions:** a figure caption states the quantity, conditions, comparison, and supported observation; a table caption states what the values compare; a caption formula applies to every row or states its exceptions. For standalone clarity (ACS Guide 4.1.3, 4.1.4), define every symbol, line, and marker and state what any error bar or band represents. Where the venue prefers descriptive captions, the caption states what is shown and the text states the finding. Place figure captions below figures and table captions above tables.
-- Follow the [scientific table rules](../visualize/latex-layout-and-qa.md#scientific-tables).
+- Follow the [scientific table rules](../visualize/latex-layout-and-qa.md#scientific-tables): like-with-like comparison tables with one column per metric and a `Fitted` flag per source, species-as-rows parameter tables, and lettered footnotes instead of prose blocks under tables.
 
 ## Structure
 
