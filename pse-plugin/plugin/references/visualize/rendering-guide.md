@@ -14,6 +14,15 @@ For standalone CSV or exploratory plots, stop after this section and follow
 [plotting](plotting.md). Activate the release checks below only for manuscript
 or slide-deck deliverables and their associated figures.
 
+### One master visual source
+
+The manuscript, slide deck, tutorial, poster, and graphical abstract reuse one
+master source for each process flow diagram and plot, rendered at each
+placement's size; a compact variant comes from that same source. Never draw a
+simplified box diagram or replot the values by hand as a fallback. Parallel
+copies drift in labels, units, and values, and readers who meet the work in two
+formats then see two different processes or results.
+
 ## Manuscript and deck release checks
 
 For manuscript/deck sources and associated figures, follow the

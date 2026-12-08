@@ -26,7 +26,9 @@ For deck work, activate [standing-decision read/update protocol](../../reference
 before editing.
 
 Inspect audience, purpose, source format, theme, aspect ratio, placement,
-figures, notes, and build route. Use overlays only when their sequence
+figures, notes, and build route. Keep main, backup, and per-chapter decks as
+separate build targets, and export `.pptx` only from a locked final version
+(slide-decks G17 and G19). Use overlays only when their sequence
 explains a relation. Design shared figures at the narrower placement and use
 `pse:tikz` as appropriate.
 

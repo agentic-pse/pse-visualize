@@ -1,6 +1,7 @@
 # Scientific slide decks
 
-Use these defaults for Beamer, Quarto presentations, and PowerPoint. Follow
+Use these defaults for Beamer, Quarto presentations, PowerPoint, one-slide
+posters, and graphical abstracts. Follow
 the deck section of the project's `STYLE.md` first, then this reference, then
 generic design advice in the `pptx` skill. The project theme sets type sizes.
 Use generic PowerPoint palette, dark and light slide contrast, visual motif,
@@ -41,7 +42,10 @@ different pace.
 **G6. Use a short topic or question as the slide title.** Omit the final full
 stop. Put the answer or observed effect in the first body line and bold it.
 
-**G7. One message per slide.**
+**G7. One message per slide; add slides rather than cram.** When a slide
+crowds, split it into more slides instead of shrinking type, tightening
+spacing, or packing in a second message. A dense slide is not read in the time
+it is shown, and a short extra slide costs the reader less than a crowded one.
 
 ## Text and layout
 
@@ -52,8 +56,8 @@ and 80 on other slides.
 
 **G10. Keep type and spacing consistent.** Use one body size, with at most one
 smaller line for conditions. Keep title size and position the same across
-content slides. Fix crowding by cutting text or splitting the slide. Keep
-automatic shrink disabled.
+content slides. Fix crowding by cutting text or splitting the slide (G7).
+Keep automatic shrink disabled.
 
 A 16:9 Beamer page is 16 cm wide. To compare displayed text sizes with a
 13.333-inch PowerPoint slide, multiply Beamer point sizes by about 2.117.
@@ -61,31 +65,79 @@ For example, 10 pt on the Beamer page displays at about the same relative size
 as 20 pt on the PowerPoint slide. Use the actual canvas width for other page
 sizes. For figure slots and their point sizes, follow [plotting](plotting.md#matplotlib-style-and-sizing).
 
-**G11. Plot the quantity.** Omit oversized number callouts.
+**G11. Numbers belong in plots and tables, not slide prose.** Plot the
+quantity or tabulate it (G12); keep values out of bullets and omit oversized
+number callouts. A number in a sentence loses its units, comparison basis, and
+neighbors, and competes with the figure that should carry it.
 
 **G12. Use tables for numbers and results.** Use short cells, symbols where
 clear, and only useful decimal places. Present ideas and questions as bullets.
 
-**G13. Place text beside a figure or table by default.** Fill the available
-space so text-only slides do not look half empty. Keep text clear of diagrams.
+**G13. No text-only results or analysis slides.** Every results or analysis
+slide carries a plot, table, or diagram, with short text beside it; reserve
+text-only slides for questions and definitions. Fill the available space and
+keep text clear of diagrams. A finding stated without its evidence on the same
+slide asks the audience to take it on trust.
 
 **G14. Reuse one layout for each slide type.** Use a consistent diagram style
-and chart-label style throughout the deck. Highlight the current step in a
-repeated process diagram, and explain the steps in the order shown.
+and chart-label style throughout the deck. For a repeated process diagram,
+follow G21 and explain the steps in the order shown.
 
 **G15. Choose visuals that explain the result.** Use photographs of real
 objects or processes when a photo is called for. Choose the figure that makes
-the conclusion easiest to see.
+the conclusion easiest to see, and reuse the master figure under
+[one master visual source](rendering-guide.md#one-master-visual-source) rather
+than redrawing it for the slide.
 
 **G16. Put sources and photo credits on one final Sources slide.**
 
-**G17. Keep backup slides in a separate supporting deck.**
+**G17. Keep backup slides in a separate supporting deck.** Build the main
+deck, the backup deck, and any per-chapter decks as separate PDFs. For a
+multi-chapter talk such as a thesis defense, open each chapter with a divider
+slide and carry the chapter name as a quiet footline label; keep `Chapter N:`
+prefixes out of slide titles. Separate outputs let each be presented and
+checked on its own, and title prefixes spend title width on navigation the
+footline already shows.
 
 **G18. Include conditions or caveats where omitting them would lead the reader
 to draw a wrong conclusion.** Preserve required scientific limits.
 
-**G19. Check the delivered PowerPoint file itself.** Render from the actual
-`.pptx` even when there is also a companion PDF.
+**G19. Export PowerPoint only from a locked final version, and check that
+file itself.** Iterate in the source format and export `.pptx` once the content
+is locked, not on every draft. Render from the actual `.pptx` even when there is
+also a companion PDF, and open it in PowerPoint when available: LibreOffice
+substitutes font metrics and can hide text overflow that PowerPoint shows.
+Repeated draft exports multiply files to check and drift from the source.
+
+## Multi-step design talks
+
+**G20. Narrow to one focal track at a decision gate.** When several candidates
+compete, compare them once at an early decision slide, state the selection
+basis, and carry only the selected track through the remaining units; move the
+other tracks to backup. Parallel tracks on every slide multiply the comparisons
+the audience must hold and bury the design that was chosen.
+
+**G21. Show progress with a recurring checklist and highlighted PFD.** In a
+multi-step design talk, repeat one checklist of the steps on the left with the
+same process flow diagram on the right, highlighting the current step in both.
+The repeated frame tells the audience where they are without a new layout to
+read.
+
+**G22. Lead with capability; bracket uncertain targets.** Headline what the
+model or design does and where it holds. Keep discarded fits and third-party
+measurement errors off headline slides; place them in backup or the companion
+paper, and keep any caveat that changes the conclusion on the slide (G18). Show
+an uncertain market price or cost target as low, medium, and high regimes with
+the design placed against each, instead of a single-number pass/fail wall. One
+uncertain threshold implies a verdict the price data do not support.
+
+## Graphical abstracts and one-slide posters
+
+**G23. Lead with the picture.** Build a graphical abstract or one-slide poster
+from the master schematic or PFD plus one or two high-signal plots, all reused
+under [one master visual source](rendering-guide.md#one-master-visual-source),
+with short labels. Omit word-heavy boxes and long lists of species names. These
+are read at thumbnail size in seconds, where text walls go unread.
 
 ## Deck check
 
@@ -103,7 +155,8 @@ and fonts. Apply the following checks to every delivery format.
 2. **Inspect every slide at full size in color and grayscale.** Prefer a
    reader who did not write the slide. Use the contact sheet only for flow and
    consistency across slides.
-3. **Check each slide against G6–G10 and G13.** Count the words from extracted
+3. **Check each slide against G6–G13, and G23 for a graphical abstract or
+   poster.** Count the words from extracted
    text, for example with `pdftotext -f N -l N deck.pdf -`. Look for clipped,
    overlapping, or wrapped text, uneven gaps or margins, misalignment, weak
    contrast in text or graphics, displaced template decoration, split words

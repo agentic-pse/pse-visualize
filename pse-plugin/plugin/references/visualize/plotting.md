@@ -13,6 +13,14 @@ model-versus-observation comparison, place the physical independent quantity
 on the horizontal axis and the measured response on the vertical axis. Show
 observations as points and a retained continuous model relationship as a line.
 
+**Natural physical orientation:** a spatial coordinate runs in its physical
+direction. Position along a column or reactor is the independent quantity on
+the horizontal axis, increasing from bottom to top or inlet to outlet in the
+model's own direction, and keeps that direction in every panel; when the plot
+sits beside a drawn vertical column, height may run up the vertical axis to
+match it. A reversed or rotated coordinate makes the reader mentally flip the
+equipment before reading the profile.
+
 Parity, residual, influence, sensitivity, and convergence figures are
 diagnostics. Keep them secondary unless the scientific question concerns that
 diagnostic; a deviation or parity figure is primary evidence when the claim is
@@ -48,6 +56,23 @@ resolves its unexplained result.
 Put quantities with different meanings in separate panels.
 
 Avoid bar charts for continuous scientific comparisons. Prefer a line plus `o`/`x` observations, or points with intervals. Bars are acceptable for inherently categorical counts, compositions, or histogram bins when their baseline and category widths are meaningful; record that reason. Do not use 3-D perspective when a 2-D projection communicates the quantity faithfully.
+
+- **No busy stacked bars:** when segment labels, such as dollar values, or
+  overlaid lines collide on a stacked bar, use a table, grouped bars, or
+  separate panels. Colliding labels cannot be read and hide the breakdown the
+  bar was meant to show.
+- **One encoding per quantity:** do not combine dots and bars for the same
+  values, such as dots on top of bars or bars capped by markers. Two encodings
+  of one quantity suggest two quantities.
+- **No identical-panel grids:** do not tile a diagnostic per case when the
+  panels look alike; show one representative panel, overlay the cases, or
+  tabulate the summary, and keep only panels that show a difference. A reader
+  cannot find the comparison in a grid of matching panels.
+- **Prototype hero figures side by side (optional):** for a hero process
+  diagram or chart that will lead a paper or talk, render two or three candidate
+  layouts from the same retained values, compare them at placement size, and
+  lock one before polishing. Choosing between visible candidates is faster than
+  revising one layout repeatedly.
 
 ## Visual defaults
 
