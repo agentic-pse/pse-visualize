@@ -54,12 +54,13 @@ PROCESS_ROUTE = re.compile(
     r"\b(?:process|synthesis|synthetic|reaction|production|separation|manufacturing|catalytic|purification"
     r"|recovery|recycle|conversion|processing|chemical|biochemical|electrochemical|thermochemical"
     r"|hydrometallurgical|pyrometallurgical|extractive|membrane|adsorption|absorption|distillation"
-    r"|crystallization|evaporation|leaching|Haber-Bosch|Fischer-Tropsch|Solvay|Ostwald|Hall-H[eé]roult|\w+-based)[\s-]+$",
+    r"|crystallization|evaporation|leaching|Haber(?:-{1,2}|–)Bosch|Fischer(?:-{1,2}|–)Tropsch|Solvay|Ostwald"
+    r"|Hall(?:-{1,2}|–)H[eé]roult|\w+-based)[\s-]+$",
     re.I)
 # Robustness to a named perturbation states its failure case; robust control and estimation are domain terms.
 ROBUST_SCOPED = re.compile(
     r"[\s-]+(?:to|against|under|with\s+respect\s+to)\s+"
-    r"(?!(?:everything|anything|all|failures?|errors?|issues?|problems?|changes?)(?=\s*(?:$|[.,;:\)\]\n])))"
+    r"(?!(?:(?:all|any)\s+)?(?:everything|anything|all|failures?|errors?|issues?|problems?|changes?)(?=\s*(?:$|[.,;:\)\]\n])))"
     r"|[\s-]+(?:optimi[sz]ation|control(?:lers?|s)?|MPC|estimat(?:ion|ors?)|statistics|regression|stability"
     r"|design|analysis|margins?)\b", re.I)
 DIAGNOSTIC_BEFORE = re.compile(
