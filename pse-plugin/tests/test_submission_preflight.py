@@ -268,17 +268,32 @@ class SubmissionPreflightTests(unittest.TestCase):
             findings = module._undefined_macro_findings([main], bundle, finder)
             self.assertEqual([("error", "\\rv", 5)], [(f.severity, f.message.split()[0], f.line) for f in findings])
 
-    def test_bibliography_freshness_against_configured_export(self) -> None:
+    def test_bibliography_freshness_reads_a_legacy_records_directory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp) / "project"
             latex = project / "docs/scientific/latex"
+            latex.mkdir(parents=True)
+            (latex / "main.tex").write_text("Body.\n", encoding="utf-8")
+            (latex / "references.bib").write_text("@article{a, title={Old}}\n", encoding="utf-8")
+            (project / "export.bib").write_text("@article{a, title={New}}\n", encoding="utf-8")
+            (project / "docs/scientific/CONTEXT.md").write_text("bibliography export: export.bib\n", encoding="utf-8")
+            res = self.run_cli(str(latex), "--json")
+            findings = json.loads(res.stdout)["findings"]
+            self.assertEqual(1, res.returncode)
+            self.assertEqual([("error", "bibliography_stale")], [(f["severity"], f["code"]) for f in findings])
+            self.assertIn("docs/scientific/latex/references.bib", " ".join(f["path"] or "" for f in findings))
+
+    def test_bibliography_freshness_against_configured_export(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "project"
+            latex = project / "docs/pse/latex"
             latex.mkdir(parents=True)
             (latex / "main.tex").write_text("Body.\n", encoding="utf-8")
             snapshot = latex / "references.bib"
             snapshot.write_text("@article{a, title={Old}}\n", encoding="utf-8")
             export = project / "export.bib"
             export.write_bytes(snapshot.read_bytes())
-            context = project / "docs/scientific/CONTEXT.md"
+            context = project / "docs/pse/CONTEXT.md"
             template = (ROOT / "plugin/assets/workflow/project/CONTEXT.md").read_text(encoding="utf-8")
 
             def check(*args: str) -> tuple[int, list[tuple[str, str]], str]:

@@ -39,7 +39,9 @@ For a requested writing retrospective, read [retrospective](../../references/wor
 
 Inspect the accepted question, formulation, methods, evidence, retained results,
 sources, audience, and intended endpoint. Before using any retained result, follow the
-[investigator promotion procedure](../../references/workflow/operating-model.md#continuation-and-investigator-promotion).
+[investigator promotion procedure](../../references/workflow/operating-model.md#continuation-and-investigator-promotion);
+`advisory` [workflow rigor](../../references/workflow/operating-model.md#workflow-rigor)
+skips the commit-level promotion.
 
 **Complete when** the applicable guidance is read, the editorial directions
 and accepted evidence are identified, and the structure plan is accepted for

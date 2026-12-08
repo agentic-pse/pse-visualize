@@ -4,7 +4,7 @@ This reference owns editorial decisions, prose inspection, and the revision-roun
 
 ## Standing editorial decisions
 
-Before manuscript or deck work, discover existing project guidance. Create a named section in `docs/scientific/writing/STYLE.md` when the document has its first standing editorial decision to record. Keep one section per manuscript or deck, identified by repository-relative authoritative source, supplement, and associated figure paths, and keep project-wide choices outside document sections. If an established framing brief such as `FRAMING.md` owns those choices, put its pointer in the `STYLE.md` section and read that brief. Dated revision reports and the current draft are not automatically standing owner instructions.
+Before manuscript or deck work, discover existing project guidance. Create a named section in `docs/pse/writing/STYLE.md` when the document has its first standing editorial decision to record. Keep one section per manuscript or deck, identified by repository-relative authoritative source, supplement, and associated figure paths, and keep project-wide choices outside document sections. If an established framing brief such as `FRAMING.md` owns those choices, put its pointer in the `STYLE.md` section and read that brief. Dated revision reports and the current draft are not automatically standing owner instructions.
 
 Minimal format (with an exact scientific-label approval example):
 
