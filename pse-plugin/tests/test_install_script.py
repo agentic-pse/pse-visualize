@@ -68,6 +68,7 @@ class InstallScriptTests(unittest.TestCase):
                 "BANNED.md",
                 "LICENSE",
                 "README.md",
+                "packs.json",
                 "skills/setup/SKILL.md",
                 "references/hosts/generic.md",
                 "references/hosts/antigravity.md",

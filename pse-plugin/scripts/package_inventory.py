@@ -13,18 +13,16 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# The pack manifest owns skill membership; the directory comparison below rejects omissions and repeats.
+PACKS = json.loads((ROOT / "plugin/packs.json").read_text(encoding="utf-8"))["packs"]
 PACKAGES = (
     {
         "name": "pse",
         "root": "plugin",
-        "skills": (
-            "audit", "setup", "research", "diagnose", "design", "build",
-            "analyze", "review", "write", "prose", "zotero", "data",
-            "digitize", "plot", "tikz", "flowsheet", "latex", "quarto", "beamer",
-        ),
+        "skills": tuple(skill for pack in PACKS.values() for skill in pack["skills"]),
         "include": (
             ".codex-plugin", ".claude-plugin", ".antigravity-plugin", "BANNED.md", "LICENSE", "README.md",
-            "assets", "references", "scripts", "skills",
+            "packs.json", "assets", "references", "scripts", "skills",
         ),
     },
 )
