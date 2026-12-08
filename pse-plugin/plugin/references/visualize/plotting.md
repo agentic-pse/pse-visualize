@@ -98,7 +98,7 @@ perceptually uniform, ordered colour maps readable in grayscale (Crameri et al.
 An existing project style wins. Otherwise copy
 `assets/visualize/project/matplotlib/pse.mplstyle` from the plugin once to the
 established shared figure-style owner, defaulting to
-`docs/scientific/figures/pse.mplstyle` when none exists. Resolve its path from
+`docs/pse/figures/pse.mplstyle` when none exists. Resolve its path from
 the rendering script or project root, never the current working directory or a
 user-specific plugin-cache path. Preserve and customize the project copy; do
 not overwrite it on later Setup or install it globally. Record the adopted
@@ -144,7 +144,7 @@ import matplotlib.pyplot as plt
 
 # Example script lives in <project>/scripts/.
 project_root = Path(__file__).resolve().parents[1]
-style_path = project_root / "docs/scientific/figures/pse.mplstyle"
+style_path = project_root / "docs/pse/figures/pse.mplstyle"
 with plt.style.context(style_path):
     fig, ax = plt.subplots()  # manuscript single column
     # Render retained values here, with explicit scientific roles.

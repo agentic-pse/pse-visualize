@@ -49,8 +49,9 @@ diagram drawn to a standard's conventions has not been audited against it.
 
 ## Compile and check
 
-Compile with `vendor/process-symbols/scripts/build.sh <figure.typ>` from the
-root of the current checkout, verify fonts (`pdffonts` shows embedded Latin Modern CID Type 0C
+Compile with `vendor/process-symbols/scripts/build.sh <figure.typ>` (Linux and
+macOS) or `python vendor/process-symbols/scripts/build.py <figure.typ>` (also
+Windows) from the root of the current checkout, verify fonts (`pdffonts` shows embedded Latin Modern CID Type 0C
 and no Type 3), verify vector output (`pdfimages -list` shows no raster
 images), and inspect a 200 dpi PNG (`pdftoppm -r 200 -png -singlefile`) for
 label clearance and arrow routing. Commit `.typ` and `.pdf` together.

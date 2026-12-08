@@ -23,11 +23,11 @@ user asks for a figure without specifying one.
 
 ## Source and data requirements
 
-- Keep diagram source under `docs/scientific/latex/figures/tikz/` and PGFPlots
-  source under `docs/scientific/latex/figures/pgfplots/`.
-- Keep retained publication outputs under `docs/scientific/latex/figures/`,
+- Keep diagram source under `docs/pse/latex/figures/tikz/` and PGFPlots
+  source under `docs/pse/latex/figures/pgfplots/`.
+- Keep retained publication outputs under `docs/pse/latex/figures/`,
   normally in `generated/`. Keep disposable compilation files under
-  `docs/scientific/latex/builds/`.
+  `docs/pse/latex/builds/`.
 - Keep authoritative analysis results under the project analysis directory.
   A PGFPlots source reads an explicit retained table or a reviewed publication
   snapshot; it never reruns the scientific model.
@@ -42,7 +42,7 @@ user asks for a figure without specifying one.
 
 ## Shared styles and semantics
 
-Load `docs/scientific/latex/figures/styles.tex` after TikZ and PGFPlots. Copy the
+Load `docs/pse/latex/figures/styles.tex` after TikZ and PGFPlots. Copy the
 starter styles from `../../assets/visualize/project/latex/figure-styles.tex` during
 repository setup and revise them only with a project-level design decision.
 For multi-panel TikZ sources, use the starter `pse panel frame` and

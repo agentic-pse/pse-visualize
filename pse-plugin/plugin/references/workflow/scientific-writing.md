@@ -108,7 +108,7 @@ This is **IMRaD as four questions** (Gastel and Day 2022; Sollaci and Pereira 20
 
 ### Journal template currency rule
 
-Verify the target journal's live official author instructions and current `.cls`/`.sty` files at submission time rather than guessing or relying on cached or stale templates. Record the guide URL, template version, and access date in `docs/scientific/writing/STYLE.md`. Keep publisher class files untouched and check whether arXiv or journal upload requires compiled `.bbl` files or a specific TeX engine.
+Verify the target journal's live official author instructions and current `.cls`/`.sty` files at submission time rather than guessing or relying on cached or stale templates. Record the guide URL, template version, and access date in `docs/pse/writing/STYLE.md`. Keep publisher class files untouched and check whether arXiv or journal upload requires compiled `.bbl` files or a specific TeX engine.
 
 ## Skeletons by paper type
 

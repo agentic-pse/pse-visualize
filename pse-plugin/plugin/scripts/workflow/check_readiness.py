@@ -24,11 +24,19 @@ BIB_TOOLS = ("biber", "bibtex")
 HOUSE_COMMANDS = ("kpsewhich", "lualatex", "latexmk", "biber", "dvilualatex", "dvisvgm")
 HOUSE_TEX_FILES = ("beamer.cls", "tikz.sty", "pgfplots.sty", "siunitx.sty", "booktabs.sty", "mhchem.sty")
 
-# The vendorable figure builder owns Typst discovery and version compatibility.
-_spec = importlib.util.spec_from_file_location(
-    "pse_typst_build", PLUGIN_ROOT / "assets/visualize/process-symbols/scripts/build.py")
-typst_build = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(typst_build)
+
+def load_typst_build():
+    """The vendorable figure builder owns Typst discovery; flat installs without `flowsheet` omit it."""
+    path = PLUGIN_ROOT / "assets/visualize/process-symbols/scripts/build.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("pse_typst_build", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+typst_build = load_typst_build()
 
 
 def doctor_status(executable: str | None) -> tuple[dict | None, str]:
@@ -118,6 +126,8 @@ def latex_check() -> str:
 
 
 def typst_line(found: tuple[str, str] | None) -> str:
+    if typst_build is None:
+        return f"{shutil.which('typst') or 'not found'} (version not checked; process-symbols not installed)"
     if found:
         return f"{found[1]} at {found[0]}"
     on_path = shutil.which("typst")
@@ -152,7 +162,7 @@ def sections() -> list[dict]:
     quarto = shutil.which("quarto")
     kpsewhich = shutil.which("kpsewhich")
     snakemake = shutil.which("snakemake")
-    typst = typst_build.find_typst()
+    typst = typst_build.find_typst() if typst_build else None
 
     # Any engine serves plain LaTeX; Quarto/Beamer/TikZ and the house templates are optional on top.
     plain_latex_state = "ready" if engines else "unavailable"
@@ -177,7 +187,9 @@ def sections() -> list[dict]:
         if not kpsewhich
         else [font for font in LATIN_MODERN_OTF if not kpsewhich_present(font, kpsewhich)]
     )
-    flowsheet_missing = ([*(() if typst else ("typst",)), *lm_otf_missing])
+    has_typst = typst if typst_build else shutil.which("typst")
+    flowsheet_missing = [*(() if typst_build else ("process-symbols (not installed)",)),
+                         *(() if has_typst else ("typst",)), *lm_otf_missing]
     flowsheet_ready = not flowsheet_missing
     visuals_state = tier_state([matplotlib_ready, cv2_ready, qa_ready, flowsheet_ready])
 

@@ -19,10 +19,10 @@ ALL_SKILLS = [skill for pack in PACKS.values() for skill in pack["skills"]]
 MD_LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
-class InstallScriptTests(unittest.TestCase):
-    """The original install.sh contract, run through the shell shim."""
+class InstallContract:
+    """The original install.sh contract; each subclass names the entry point it runs through."""
 
-    command: tuple[str, ...] = ("sh", str(INSTALL_SCRIPT))
+    command: tuple[str, ...]
 
     def setUp(self) -> None:
         home = tempfile.TemporaryDirectory()
@@ -185,6 +185,7 @@ class InstallScriptTests(unittest.TestCase):
             self.assertEqual("my project\n", readme.read_text(encoding="utf-8"))
             self.assertEqual("print('keep')\n", model.read_text(encoding="utf-8"))
 
+    @unittest.skipIf(sys.platform == "win32", "check-public-hygiene.sh needs a POSIX shell")
     def test_public_hygiene_check_rejects_home_paths_and_unlisted_repositories(self):
         # Split literals keep this tracked file clean under the same check.
         home, owner = "/ho" + "me/", "tanner" + "polley/"
@@ -207,8 +208,15 @@ class InstallScriptTests(unittest.TestCase):
                 self.assertEqual(expected, result.returncode, result.stdout + result.stderr)
 
 
-class InstallPyPluginLayoutTests(InstallScriptTests):
-    """The same contract, run through install.py directly as Windows users do."""
+@unittest.skipIf(sys.platform == "win32", "install.sh needs a POSIX sh")
+class InstallScriptTests(InstallContract, unittest.TestCase):
+    """Run through the shell shim."""
+
+    command = ("sh", str(INSTALL_SCRIPT))
+
+
+class InstallPyPluginLayoutTests(InstallContract, unittest.TestCase):
+    """Run through install.py directly, as Windows users do."""
 
     command = (sys.executable, str(INSTALL_PY))
 

@@ -1,6 +1,6 @@
 ---
 name: beamer
-description: "Build or revise scientific Beamer PDFs with frame-by-frame checks. Use when asked to \"revise the slide deck\", \"update the presentation\", \"make slides\", \"build a Beamer talk\", or \"fix this overflowing slide\". Route article PDFs to latex, HTML .qmd views to quarto, and PowerPoint .pptx decks to pptx."
+description: "Build or revise scientific Beamer PDFs with frame-by-frame checks. Use when asked to \"revise the slide deck\", \"update the presentation\", \"make slides\", \"build a Beamer talk\", or \"fix this overflowing slide\". Route article PDFs to latex and HTML .qmd to quarto; PowerPoint .pptx follows slide-decks."
 metadata:
   pse-kind: "tool"
   pse-family: "visualize"
@@ -12,7 +12,7 @@ metadata:
 
 # Beamer presentation tool
 
-For PowerPoint decks (`.pptx` or `.potx`), read [slide-decks](../../references/visualize/slide-decks.md) first. It takes precedence over generic design advice in the `pptx` skill, which handles reading slides, generating thumbnails, validating the file, and making edits.
+For PowerPoint decks (`.pptx` or `.potx`), read [slide-decks](../../references/visualize/slide-decks.md) first. It takes precedence over generic presentation advice; reading, editing, and validating the file use whatever `.pptx` tooling the host has, and PSE requires none.
 
 Read first: [slide-decks](../../references/visualize/slide-decks.md), [rendering-guide](../../references/visualize/rendering-guide.md), [latex-layout-and-qa](../../references/visualize/latex-layout-and-qa.md).
 
