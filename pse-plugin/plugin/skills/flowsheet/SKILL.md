@@ -1,6 +1,6 @@
 ---
 name: flowsheet
-description: "Draw process flowsheets and unit-model diagrams in Typst and CeTZ using the shared process-symbols library. Use when asked to \"draw a flowsheet\", \"draw a process diagram\", \"make a unit-model diagram\", or \"redraw this process schematic\". Data plots go to plot; simple LaTeX diagrams go to tikz."
+description: "Draw ISO 10628 flowsheets and unit-model diagrams in Typst and CeTZ with process-symbols; draws diagrams, not Pyomo or IDAES models (idaes or build). Use when asked to \"draw a flowsheet\", \"draw a process diagram\", or \"redraw this process schematic\". Plots go to plot; LaTeX diagrams to tikz."
 metadata:
   pse-kind: "tool"
   pse-family: "visualize"
