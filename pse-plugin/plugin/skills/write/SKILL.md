@@ -8,7 +8,7 @@ metadata:
   pse-tags: "workflow"
   pse-routing:
     direct: [scientific-writing, manuscript-review]
-    conditional: [operating-model, scientific-method, latex-layout-and-qa, failure-triage, referee-responses, manuscript-audits, manuscript-checkpoint, bibliography, retrospective]
+    conditional: [operating-model, scientific-method, latex-layout-and-qa, failure-triage, referee-responses, manuscript-audits, manuscript-checkpoint, bibliography, retrospective, tutorials-and-notebooks]
 ---
 
 # Write papers
@@ -55,6 +55,8 @@ leave that sentence unwritten.
 For revisions beyond routine corrections, apply [Fixing a review finding](../../references/workflow/scientific-writing.md#fixing-a-review-finding)
 and keep [emphasis in proportion](../../references/workflow/scientific-writing.md#emphasis-in-proportion).
 When editing LaTeX manuscript source, use [manuscript source organization](../../references/visualize/latex-layout-and-qa.md#manuscript-writing-and-source-organization).
+For tutorials and executable notebooks, follow
+[tutorials-and-notebooks](../../references/visualize/tutorials-and-notebooks.md).
 
 **Complete when** the edited passages and displays support the intended claim
 within its tested domain, and any unresolved numerical non-result is reported

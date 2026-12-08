@@ -7,7 +7,7 @@ metadata:
   pse-tags: "quarto-pipeline"
   pse-routing:
     direct: [rendering-guide, quarto-execution]
-    conditional: [latex-layout-and-qa, scientific-writing, latex-figures, slide-decks]
+    conditional: [latex-layout-and-qa, scientific-writing, latex-figures, slide-decks, tutorials-and-notebooks]
 ---
 
 # Quarto document manager
@@ -20,6 +20,7 @@ language decisions.
 Activate [latex-layout-and-qa](../../references/visualize/latex-layout-and-qa.md) for PDF or article outputs.
 For article displays and captions, use the [writing principles](../../references/workflow/scientific-writing.md#shared-article-requirements).
 Activate [latex-figures](../../references/visualize/latex-figures.md) for shared figures.
+Activate [tutorials-and-notebooks](../../references/visualize/tutorials-and-notebooks.md) for tutorials and executable notebooks.
 
 Inspect the existing project, profiles, source, includes, filters, output
 paths, and render command. Keep shared scientific content in one source.

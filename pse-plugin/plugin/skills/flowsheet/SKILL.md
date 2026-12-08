@@ -7,7 +7,7 @@ metadata:
   pse-tags: "typst, latex-toolbox"
   pse-routing:
     direct: [rendering-guide, process-diagrams]
-    conditional: [manuscript-review]
+    conditional: [manuscript-review, tutorials-and-notebooks]
 ---
 
 # Process flowsheet and unit-model diagram tool
@@ -21,6 +21,8 @@ manuscript or deck figures, activate
 [standing-decision protocol](../../references/workflow/manuscript-review.md#standing-editorial-decisions)
 before editing, and check reader-facing identifiers against
 [reader-facing identifiers](../../references/workflow/manuscript-review.md#reader-facing-identifiers).
+For diagrams in tutorials or executable notebooks, follow
+[tutorials-and-notebooks](../../references/visualize/tutorials-and-notebooks.md).
 
 Use Typst with CeTZ and the shared library at
 `assets/visualize/process-symbols/` for process flowsheets and unit-model
