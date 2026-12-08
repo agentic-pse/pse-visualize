@@ -200,8 +200,15 @@ class SubmissionPreflightTests(unittest.TestCase):
                 encoding="utf-8",
             )
             res = self.run_cli(str(bundle), "--json")
-            # With a TeX tree the loaded packages are read and the check fails fast; without one it advises.
-            severity = "error" if shutil.which("kpsewhich") else "warning"
+            # Fail fast only when every loaded class and package is inspectable in the TeX tree; otherwise advise.
+            loaded = ("article.cls", "amsmath.sty", "amssymb.sty", "siunitx.sty", "booktabs.sty", "graphicx.sty",
+                      "hyperref.sty", "tikz.sty")
+            kpse = shutil.which("kpsewhich")
+            all_inspectable = bool(kpse) and all(
+                subprocess.run([kpse, name], capture_output=True, text=True, check=False).stdout.strip()
+                for name in loaded
+            )
+            severity = "error" if all_inspectable else "warning"
             self.assertEqual(int(severity == "error"), res.returncode, res.stdout + res.stderr)
             findings = [item for item in json.loads(res.stdout)["findings"] if item["code"] == "undefined_macro"]
             self.assertEqual({("\\ev", 14, severity), ("\\rv", 14, severity)},
