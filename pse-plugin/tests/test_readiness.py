@@ -149,6 +149,39 @@ class ReadinessTests(unittest.TestCase):
         self.assertIn("Retained corpus: ready", output)
         self.assertIn("Mathpix: not ready (explicit library consent is not granted)", output)
 
+    def test_broken_or_missing_mutool_is_diagnosed_not_reported_present(self) -> None:
+        commands = {name: f"/usr/bin/{name}" for name in (
+            "git", "lualatex", "latexmk", "quarto", "kpsewhich", "typst", "pdffonts", "pdftotext", "pdftoppm", "mutool")}
+        loader = "mutool: error while loading shared libraries: libgumbo.so.1: cannot open shared object file"
+
+        def run(arguments, **_):
+            broken = arguments[0].endswith("mutool")
+            return check_readiness.subprocess.CompletedProcess(arguments, 127 if broken else 0, stdout="",
+                                                               stderr=loader if broken else "version 24")
+
+        patches = (
+            patch.object(check_readiness, "latex_check", return_value="ready (TeX Live)"),
+            patch.object(check_readiness, "kpsewhich_present", return_value=True),
+            patch.object(check_readiness, "python_module_available", return_value=True),
+            patch.object(check_readiness.subprocess, "run", side_effect=run),
+        )
+        for case, which in (("broken", commands.get), ("missing", {**commands, "mutool": None}.get)):
+            with self.subTest(case), patch.object(check_readiness.shutil, "which", side_effect=which):
+                for item in patches:
+                    item.start()
+                try:
+                    output = check_readiness.report()
+                finally:
+                    for item in patches:
+                        item.stop()
+                self.assertIn("Visuals & QA — partial", output)
+                line = next(line for line in output.splitlines() if line.strip().startswith("PDF visual QA"))
+                if case == "broken":
+                    self.assertIn("mutool at /usr/bin/mutool cannot load", line)
+                    self.assertIn("libgumbo.so.1", line)
+                else:
+                    self.assertIn("missing mutool (install MuPDF tools)", line)
+
     def test_pinned_flowsheet_typst_satisfies_readiness_without_typst_on_path(self) -> None:
         commands = {
             "git": "/usr/bin/git",
@@ -174,6 +207,7 @@ class ReadinessTests(unittest.TestCase):
             with (
                 patch.object(check_readiness.Path, "home", return_value=fake_home),
                 patch.object(check_readiness.shutil, "which", side_effect=commands.get),
+                patch.object(check_readiness, "tool_problem", return_value=None),
                 patch.object(check_readiness, "latex_check", return_value="ready (TeX Live)"),
                 patch.object(check_readiness, "kpsewhich_present", return_value=True),
                 patch.object(check_readiness, "python_module_available", return_value=True),
@@ -191,6 +225,7 @@ class ReadinessTests(unittest.TestCase):
             with (
                 patch.object(check_readiness.Path, "home", return_value=fake_home),
                 patch.object(check_readiness.shutil, "which", side_effect=commands.get),
+                patch.object(check_readiness, "tool_problem", return_value=None),
                 patch.object(check_readiness, "latex_check", return_value="ready (TeX Live)"),
                 patch.object(check_readiness, "kpsewhich_present", return_value=True),
                 patch.object(check_readiness, "python_module_available", return_value=True),

@@ -46,7 +46,33 @@ PROFILES = {
 
 
 def command(*arguments: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(arguments, text=True, capture_output=True, check=False)
+    return subprocess.run(arguments, text=True, errors="replace", capture_output=True, check=False)
+
+
+TOOL_SOURCES = {
+    "pdffonts": "Poppler utilities", "pdftotext": "Poppler utilities", "pdftoppm": "Poppler utilities",
+    "mutool": "MuPDF tools", "montage": "ImageMagick",
+}
+LOADER_FAILURE = re.compile(
+    r"error while loading shared libraries|cannot open shared object|Library not loaded|image not found", re.I)
+
+
+def tool_problem(name: str, path: str | None, run=subprocess.run) -> str | None:
+    """Return why a QA executable cannot serve, or None; a version probe exposes broken shared libraries."""
+    source = TOOL_SOURCES.get(name, name)
+    if not path:
+        return f"{name} missing (install {source})"
+    try:
+        probe = run([path, "-version" if name == "montage" else "-v"],
+                    capture_output=True, text=True, errors="replace", timeout=15, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return f"{name} at {path} cannot run ({error}); reinstall {source}"
+    detail = f"{probe.stderr or ''}\n{probe.stdout or ''}"
+    # Poppler's -v exits nonzero on old releases, so only loader failures and exec errors count.
+    if probe.returncode in (126, 127) or probe.returncode < 0 or LOADER_FAILURE.search(detail):
+        reason = next((line.strip() for line in detail.splitlines() if line.strip()), f"exit {probe.returncode}")
+        return f"{name} at {path} cannot load ({reason}); reinstall {source} or repair its shared libraries"
+    return None
 
 
 def clean_xml(text: str) -> str:
@@ -66,9 +92,10 @@ def require_tools(contact_sheet: bool) -> dict[str, str]:
     if contact_sheet:
         names.append("montage")
     resolved = {name: shutil.which(name) or "" for name in names}
-    missing = [name for name, path in resolved.items() if not path]
-    if missing:
-        raise RuntimeError(f"required executable unavailable: {', '.join(missing)}")
+    problems = [problem for name, path in resolved.items() if (problem := tool_problem(name, path))]
+    if problems:
+        raise RuntimeError("required executable unavailable: " + "; ".join(problems)
+                           + " (run check_readiness.py for the full report)")
     return resolved
 
 

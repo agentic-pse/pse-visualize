@@ -82,10 +82,18 @@ def group(text, position, opening="{", closing="}"):
     return None
 
 
+# Beamer overlay specifications such as <2->, <+-> or <handout:0> select slides; they print nothing.
+OVERLAY = re.compile(r"[ \t]*<[\w.,:|+@*-]+>")
+
+
 def options(text, position):
-    while arg := group(text, position, "[", "]"):
-        position = arg[2]
-    return position
+    while True:
+        if overlay := OVERLAY.match(text, position):
+            position = overlay.end()
+        elif arg := group(text, position, "[", "]"):
+            position = arg[2]
+        else:
+            return position
 
 
 def commands(text, transform):
@@ -182,11 +190,15 @@ def tex_visible(text, macros, math=False, prose_only=False, hide_literals=False)
                 end = arg[2]
             if last and not prose_only:
                 return end, blank(source[start:last[0]]) + source[last[0]:last[1]] + blank(source[last[1]:end])
-        elif name in {"input", "include", "begin", "end", "href", "captionof"}:
+        elif name in {"input", "include", "begin", "end", "href", "captionof", "column"}:
             if arg := group(source, end):
                 end = arg[2]
-            if name == "captionof":
+            if name in {"captionof", "begin"}:
                 end = options(source, end)
+            # Beamer columns and minipages take a printed-nowhere width.
+            if (name == "begin" and arg and source[arg[0]:arg[1]] in {"column", "minipage"}
+                    and (width := group(source, end))):
+                end = width[2]
         elif QUANTITY.fullmatch(match[0]):
             values = {"si": 0, "unit": 0, "numrange": 2, "qtyrange": 2}.get(name, 1)
             units = int(name in {"si", "unit", "qty", "SI", "qtyrange"})

@@ -109,5 +109,33 @@ class LatexVisualQaUpgradesTests(unittest.TestCase):
         self.assertLess(issues[0]["contrast_ratio"], 3.0)
 
 
+class VisualQaToolDiagnosticsTests(unittest.TestCase):
+    def test_missing_or_broken_mutool_stops_with_an_actionable_message(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir, pdf = Path(tmp) / "bin", Path(tmp) / "paper.pdf"
+            bin_dir.mkdir()
+            pdf.write_bytes(b"%PDF-1.4\n")
+            for name in ("pdffonts", "pdftotext", "pdftoppm"):
+                (bin_dir / name).write_text("#!/bin/sh\necho 'version 24' >&2\n", encoding="utf-8")
+                (bin_dir / name).chmod(0o755)
+            mutool = bin_dir / "mutool"
+            mutool.write_text("#!/bin/sh\necho 'mutool: error while loading shared libraries: libgumbo.so.1: "
+                              "cannot open shared object file' >&2\nexit 127\n", encoding="utf-8")
+            mutool.chmod(0o755)
+            for case, expected in (("broken", "mutool at"), ("missing", "mutool missing (install MuPDF tools)")):
+                if case == "missing":
+                    mutool.unlink()
+                with self.subTest(case):
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), str(pdf), "--profile", "article", "--output-dir", str(Path(tmp) / "qa")],
+                        env={"PATH": str(bin_dir)}, text=True, capture_output=True, check=False)
+                    self.assertEqual(2, result.returncode, result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertIn(expected, result.stderr)
+                    if case == "broken":
+                        self.assertIn("libgumbo.so.1", result.stderr)
+                        self.assertIn("reinstall MuPDF tools", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

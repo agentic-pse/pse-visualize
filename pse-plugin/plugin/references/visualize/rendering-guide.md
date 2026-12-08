@@ -69,7 +69,9 @@ calculations, toolchain replacement or pin repairs.
    `python3 <plugin>/scripts/visualize/submission_preflight.py <submission-dir-or-tex>`
    (pass `--double-blind` for anonymous review) to catch missing `.bbl` files,
    case-mismatched or absolute include paths, stray editorial or scratch files,
-   unresolved private markers, anonymization leaks, and oversized bundles.
+   unresolved private markers, anonymization leaks, oversized bundles, and
+   macros a complete document uses but defines nowhere (a missed `\newcommand`
+   fails here in seconds rather than at the end of a long build).
    For `.pptx` outputs, validate the file, generate slide thumbnails, and inspect slides at full size (using a `.pptx` inspection skill or LibreOffice and Poppler conversion when available).
 5. **Check pins.** Discover the host's document-pin listing capability when the
    host provides one and inspect resolved paths, existence, and checkout. A

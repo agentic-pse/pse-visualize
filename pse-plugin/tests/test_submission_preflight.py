@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import importlib.util
 import json
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -87,7 +89,7 @@ class SubmissionPreflightTests(unittest.TestCase):
             bundle = Path(tmp) / "blind"
             bundle.mkdir()
             (bundle / "main.tex").write_text(
-                "\\documentclass{article}\n"
+                "\\documentclass{article}\\providecommand{\\affiliation}[1]{}\n"
                 "\\author{Alice Smith}\n"
                 "\\affiliation{Department of Chemical Engineering}\n"
                 "\\begin{document}\n"
@@ -114,7 +116,7 @@ class SubmissionPreflightTests(unittest.TestCase):
             bundle = Path(tmp) / "blind_nested"
             bundle.mkdir()
             (bundle / "main.tex").write_text(
-                "\\documentclass{article}\n"
+                "\\documentclass{article}\\providecommand{\\affiliation}[1]{}\n"
                 "\\author{Tanner Polley$^{1}$ and Joachim Gro{\\ss}$^{2}$}\n"
                 "\\affiliation{\n"
                 "  % comment inside affiliation\n"
@@ -174,6 +176,97 @@ class SubmissionPreflightTests(unittest.TestCase):
             self.assertEqual(1, len(stray_findings), stray_findings)
             self.assertEqual("stray_editorial_file", stray_findings[0]["code"])
             self.assertEqual("manuscript_diff.pdf", stray_findings[0]["path"])
+
+    def test_undefined_custom_macros_fail_fast_without_flagging_standard_or_defined_ones(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "macros"
+            bundle.mkdir()
+            (bundle / "main.tex").write_text(
+                "\\documentclass{article}\n"
+                "\\usepackage{amsmath,amssymb,siunitx,booktabs,graphicx,hyperref,tikz}\n"
+                "\\newcommand{\\dd}{\\mathrm{d}}\n"
+                "\\DeclareMathOperator{\\Tr}{Tr}\n"
+                "\\providecommand{\\abs}[1]{\\left|#1\\right|}\n"
+                "\\def\\half{\\tfrac{1}{2}}\n"
+                "\\NewDocumentCommand{\\vect}{m}{\\mathbf{#1}}\n"
+                "\\begin{document}\n"
+                "\\section{Model}\\label{sec:model}\n"
+                "At \\SI{298.15}{\\kelvin} and \\qty{1}{\\bar}, $\\frac{\\dd x}{\\dd t} = \\half \\Tr A + \\abs{\\vect{b}}$.\n"
+                "\\begin{tabular}{ll}\\toprule a & b \\\\ \\midrule \\bottomrule\\end{tabular}\n"
+                "\\begin{tikzpicture}\\draw (0,0) -- (1,1); \\node at (0,0) {x};\\end{tikzpicture}\n"
+                "See \\href{https://example.org}{the data}. % \\commentedout is not used\n"
+                "$\\ev{H}$ and $\\rv{x}$, again $\\ev{H}$.\n"
+                "\\end{document}\n",
+                encoding="utf-8",
+            )
+            res = self.run_cli(str(bundle), "--json")
+            # With a TeX tree the loaded packages are read and the check fails fast; without one it advises.
+            severity = "error" if shutil.which("kpsewhich") else "warning"
+            self.assertEqual(int(severity == "error"), res.returncode, res.stdout + res.stderr)
+            findings = [item for item in json.loads(res.stdout)["findings"] if item["code"] == "undefined_macro"]
+            self.assertEqual({("\\ev", 14, severity), ("\\rv", 14, severity)},
+                             {(item["message"].split()[0], item["line"], item["severity"]) for item in findings})
+
+            # A preamble fragment has no document class, so its packages are unknown and nothing is judged.
+            (bundle / "main.tex").write_text("\\setbeamersize{text margin left=1cm}\n\\rv\n", encoding="utf-8")
+            self.assertEqual([], [item for item in json.loads(self.run_cli(str(bundle), "--json").stdout)["findings"]
+                                  if item["code"] == "undefined_macro"])
+
+    def test_undefined_macro_check_reads_loaded_packages_and_downgrades_unread_ones(self) -> None:
+        spec = importlib.util.spec_from_file_location("submission_preflight", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module  # dataclasses resolve their module while the class is built
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle, texmf = Path(tmp) / "paper", Path(tmp) / "texmf"
+            bundle.mkdir()
+            texmf.mkdir()
+            (texmf / "revtex4-2.cls").write_text("\\newcommand\\affiliation[1]{}\n\\RequirePackage{physics}\n")
+            (texmf / "physics.sty").write_text("\\DeclareDocumentCommand\\ev{m}{\\langle #1\\rangle}\n")
+            main = bundle / "main.tex"
+            main.write_text("\\documentclass{revtex4-2}\n\\affiliation{X}\n\\begin{document}\n$\\ev{H}$ \\rv{x}\n\\end{document}\n")
+
+            def finder(available):
+                return lambda names: {name: texmf / name for name in names if name in available}
+
+            read = module._undefined_macro_findings([main], bundle, finder({"revtex4-2.cls", "physics.sty"}))
+            self.assertEqual([("error", 4)], [(item.severity, item.line) for item in read])
+            self.assertTrue(read[0].message.startswith("\\rv "))
+            (texmf / "latex.ltx").write_text("\\def\\documentclass{}\n")
+            unread = module._undefined_macro_findings([main], bundle, finder({"latex.ltx"}))
+            self.assertEqual({"\\affiliation", "\\ev", "\\rv"}, {item.message.split()[0] for item in unread})
+            self.assertTrue(all(item.severity == "warning" and "not inspected: revtex4-2.cls" in item.message
+                                for item in unread))
+            no_tex = module._undefined_macro_findings([main], bundle, finder(set()))
+            self.assertTrue(no_tex and all(item.severity == "warning" and "no TeX installation was read" in item.message
+                                           for item in no_tex))
+
+    def test_line_breaks_and_custom_declare_definers_do_not_false_positive(self) -> None:
+        spec = importlib.util.spec_from_file_location("submission_preflight", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = root / "bundle"
+            texmf = root / "texmf"
+            bundle.mkdir()
+            texmf.mkdir()
+            (texmf / "article.cls").write_text("\\def\\documentclass{}\n\\def\\title{}\n\\def\\makecell{}\n")
+            (texmf / "derivative.sty").write_text("\\DeclareDerivative{\\pdv}{\\partial}\n")
+            main = bundle / "main.tex"
+            main.write_text(
+                "\\documentclass{article}\n"
+                "\\usepackage{derivative}\n"
+                "\\title{Short\\\\Subtitle}\n"
+                "\\begin{document}\n"
+                "\\makecell{Source\\\\range} and $\\pdv{f}{x}$ and \\\\\\rv\n"
+                "\\end{document}\n",
+                encoding="utf-8",
+            )
+            finder = lambda names: {name: texmf / name for name in names if (texmf / name).is_file()}
+            findings = module._undefined_macro_findings([main], bundle, finder)
+            self.assertEqual([("error", "\\rv", 5)], [(f.severity, f.message.split()[0], f.line) for f in findings])
 
     def test_missing_target_returns_exit_code_2(self) -> None:
         res = self.run_cli("/nonexistent/submission/dir")
