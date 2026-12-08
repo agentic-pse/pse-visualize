@@ -7,7 +7,7 @@ metadata:
   pse-tags: "matplotlib, latex-toolbox"
   pse-routing:
     direct: [rendering-guide, plotting]
-    conditional: [latex-figures, manuscript-review, slide-decks]
+    conditional: [latex-figures, manuscript-review, slide-decks, tutorials-and-notebooks]
 ---
 
 # Plotting tool
@@ -28,6 +28,8 @@ For manuscript/deck figures, activate [standing-decision protocol](../../referen
 before editing, including capture of new owner directions. Unrelated
 exploratory plots do not load manuscript rules.
 For deck figures, use [slide-decks](../../references/visualize/slide-decks.md) to check the figure in the composed slide.
+For tutorial or notebook figures, follow
+[tutorials-and-notebooks](../../references/visualize/tutorials-and-notebooks.md).
 
 Name the question, intended use, units, data authority, and series roles. Add a
 comparison limit only when a named authority supplies one. Use a line only for
