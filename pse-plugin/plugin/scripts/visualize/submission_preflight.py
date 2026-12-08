@@ -22,7 +22,7 @@ DEFAULT_MAX_MB = 10.0
 SYNC_BIBLIOGRAPHY = Path(__file__).resolve().parents[1] / "sources/sync_bibliography.py"
 PROJECT_SNAPSHOT = Path("docs/scientific/latex/references.bib")
 BIB_EXPORT_DECLARATION = re.compile(
-    r"(?im)^[ \t]*(?:[-*][ \t]+)?bibliography[ \t]+export[ \t]*:[ \t]*([^\r\n]*?)[ \t]*$"
+    r"(?im)^[ \t]*(?:[-*][ \t]+)?`?bibliography[ \t]+export[ \t]*:[ \t]*([^\r\n]*?)[ \t]*$"
 )
 
 BIB_CMD_RE = re.compile(r"\\(?:bibliography|addbibresource|printbibliography)\b")
@@ -492,7 +492,7 @@ def _discover_entry_and_root(target: Path) -> tuple[Path, Path | None]:
 
 
 def _bibliography_findings(root_dir: Path, bib_source: Path | None) -> list[PreflightFinding]:
-    """Compare the project snapshot with its configured Better BibTeX export; silent when none is configured."""
+    """Compare the project (and bundle) bibliography snapshot with its configured Better BibTeX export."""
     context = nearest_context(root_dir, Path(root_dir.anchor))
     project = context.parents[len(CONTEXT.parts) - 1] if context else None
     base, snapshot = (project, PROJECT_SNAPSHOT) if project else (root_dir, Path("references.bib"))
@@ -500,32 +500,60 @@ def _bibliography_findings(root_dir: Path, bib_source: Path | None) -> list[Pref
         if context is None:
             return []
         text = context.read_text(encoding="utf-8", errors="replace")
-        declared = [value.strip("`") for value in BIB_EXPORT_DECLARATION.findall(text) if value.strip("`")]
+        declared = []
+        for raw in BIB_EXPORT_DECLARATION.findall(text):
+            cleaned = raw.strip().strip("`").strip()
+            if not cleaned or cleaned.startswith("<"):
+                continue
+            declared.append(cleaned)
         if not declared:
             return []
         if len(declared) > 1:
             return [PreflightFinding(
                 severity="warning", code="bibliography_export_unusable", path=CONTEXT.as_posix(), line=None,
                 message="several `bibliography export:` lines are declared; keep one (freshness not checked)")]
-        bib_source = project / Path(declared[0]).expanduser()
+        try:
+            bib_source = project / Path(declared[0]).expanduser()
+        except RuntimeError as exc:
+            return [PreflightFinding(
+                severity="warning", code="bibliography_export_unusable", path=CONTEXT.as_posix(), line=None,
+                message=f"freshness not checked: {exc}")]
 
-    source, destination = bib_source.expanduser().resolve(), base / snapshot
-    result = subprocess.run(
-        [sys.executable, str(SYNC_BIBLIOGRAPHY), str(source), str(destination), "--check"],
-        capture_output=True, text=True, check=False,
-    )
-    if result.returncode == 0:
-        return []
-    if result.returncode == 1 and result.stdout.startswith("Bibliography differs"):
-        command = shlex.join(["python3", str(SYNC_BIBLIOGRAPHY), str(source), str(destination)])
-        severity, code = "error", "bibliography_stale"
-        message = (f"snapshot is missing or differs from the Better BibTeX export {source}; "
-                   f"refresh through the approved pse:zotero route: {command}")
-    else:
-        reason = (result.stderr.strip().splitlines() or ["no diagnostic"])[-1]
-        severity, code = "warning", "bibliography_export_unusable"
-        message = f"freshness not checked: {reason}"
-    return [PreflightFinding(severity=severity, code=code, path=snapshot.as_posix(), line=None, message=message)]
+    try:
+        source = bib_source.expanduser().resolve()
+    except RuntimeError as exc:
+        return [PreflightFinding(
+            severity="warning", code="bibliography_export_unusable", path=snapshot.as_posix(), line=None,
+            message=f"freshness not checked: {exc}")]
+
+    targets: list[tuple[Path, str]] = [(base / snapshot, snapshot.as_posix())]
+    bundle_bib = root_dir / "references.bib"
+    if project is not None and bundle_bib.is_file() and bundle_bib.resolve() != (project / PROJECT_SNAPSHOT).resolve():
+        targets.append((bundle_bib, "references.bib"))
+
+    findings: list[PreflightFinding] = []
+    for destination, rel_path in targets:
+        result = subprocess.run(
+            [sys.executable, str(SYNC_BIBLIOGRAPHY), str(source), str(destination), "--check"],
+            capture_output=True, text=True, check=False,
+        )
+        if result.returncode == 0:
+            continue
+        if result.returncode == 1 and result.stdout.startswith("Bibliography differs"):
+            command = shlex.join(["python3", str(SYNC_BIBLIOGRAPHY), str(source), str(destination)])
+            findings.append(PreflightFinding(
+                severity="error", code="bibliography_stale", path=rel_path, line=None,
+                message=(f"snapshot is missing or differs from the Better BibTeX export {source}; "
+                         f"refresh through the approved pse:zotero route: {command}"),
+            ))
+        else:
+            reason = (result.stderr.strip().splitlines() or ["no diagnostic"])[-1]
+            findings.append(PreflightFinding(
+                severity="warning", code="bibliography_export_unusable", path=rel_path, line=None,
+                message=f"freshness not checked: {reason}",
+            ))
+            break
+    return findings
 
 
 def audit_submission(

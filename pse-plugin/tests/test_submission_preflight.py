@@ -301,15 +301,36 @@ class SubmissionPreflightTests(unittest.TestCase):
             context.write_text(template + "\nbibliography export: export.bib\n", encoding="utf-8")
             self.assertEqual((1, stale), check()[:2])
 
+            for wrapped in ("`bibliography export: export.bib`", "- `bibliography export: export.bib`"):
+                context.write_text(template + f"\n{wrapped}\n", encoding="utf-8")
+                self.assertEqual((1, stale), check()[:2], wrapped)
+
             export.write_bytes(snapshot.read_bytes())
             self.assertEqual((0, []), check()[:2])
             self.assertEqual((0, []), check("--bib-source", str(export))[:2])
+
+            # A distinct stale references.bib copied into a submission folder inside the project is also flagged.
+            submission = project / "submission"
+            submission.mkdir()
+            (submission / "main.tex").write_text("Body.\n", encoding="utf-8")
+            (submission / "references.bib").write_text("@article{a, title={StaleCopy}}\n", encoding="utf-8")
+            sub_res = self.run_cli(str(submission), "--json")
+            sub_findings = json.loads(sub_res.stdout)["findings"]
+            self.assertEqual(1, sub_res.returncode)
+            self.assertEqual(
+                [("error", "bibliography_stale", "references.bib")],
+                [(f["severity"], f["code"], f["path"]) for f in sub_findings],
+            )
 
             context.write_text(template + "\n- Bibliography export: `gone.bib`\n", encoding="utf-8")
             code, found, message = check()
             self.assertEqual((0, [("warning", "bibliography_export_unusable")]), (code, found))
             self.assertIn("Better BibTeX export does not exist", message)
             self.assertIn("gone.bib", message)
+
+            context.write_text(template + "\nbibliography export: ~nosuchuser_zz/export.bib\n", encoding="utf-8")
+            code, found, _ = check()
+            self.assertEqual((0, [("warning", "bibliography_export_unusable")]), (code, found))
 
     def test_missing_target_returns_exit_code_2(self) -> None:
         res = self.run_cli("/nonexistent/submission/dir")
