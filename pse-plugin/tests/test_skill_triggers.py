@@ -128,7 +128,8 @@ def evaluate_trigger_routing() -> dict[str, object]:
             prompt = neg["prompt"]
             ranked = index.rank(prompt)
             top_skill = ranked[0][0]
-            if top_skill == skill:
+            # A near miss must reach its intended neighbor, not merely avoid this skill.
+            if top_skill == skill or top_skill != neg["expected_skill"]:
                 false_triggers.append((skill, prompt, top_skill))
 
     return {
@@ -182,7 +183,7 @@ class SkillTriggerAndBudgetTests(unittest.TestCase):
         self.assertEqual(
             [],
             metrics["false_triggers"],
-            f"near-miss negative prompts top-ranked excluded skills: {metrics['false_triggers']}",
+            f"near-miss prompts missed their expected skill (owner, prompt, top): {metrics['false_triggers']}",
         )
 
 

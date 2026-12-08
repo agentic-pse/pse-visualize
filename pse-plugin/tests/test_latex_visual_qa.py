@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +15,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "plugin/scripts/visualize/latex_visual_qa.py"
+FIXTURES = ROOT / "tests/fixtures/latex-visual-qa"
 
 
 def load_module():
@@ -107,6 +110,40 @@ class LatexVisualQaUpgradesTests(unittest.TestCase):
         self.assertEqual("low_grayscale_contrast", issues[0]["code"])
         self.assertEqual(2, issues[0]["page"])
         self.assertLess(issues[0]["contrast_ratio"], 3.0)
+
+
+class VisualQaFixtureTests(unittest.TestCase):
+    def test_compiled_fixtures_pass_clean_and_flag_each_overlap(self) -> None:
+        for tool in ("pdflatex", "kpsewhich", "pdffonts", "pdftotext", "pdftoppm", "mutool"):
+            if problem := qa.tool_problem(tool, shutil.which(tool)):
+                self.skipTest(problem)
+        if subprocess.run(["kpsewhich", "tikz.sty"], capture_output=True).returncode:
+            self.skipTest("tikz.sty is unavailable")
+
+        # fixture: (exit code, finding codes, text named by the findings)
+        expected = {
+            "clean": (0, set(), set()),
+            "text-overlap": (1, {"text_overlap"}, {"Overlapping", "Crossing"}),
+            "text-graphic-overlap": (0, {"text_graphic_overlap"}, {"Crossed label"}),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, (exit_code, codes, words) in expected.items():
+                with self.subTest(name):
+                    shutil.copyfile(FIXTURES / f"{name}.tex", Path(tmp) / f"{name}.tex")
+                    build = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", f"{name}.tex"],
+                                           cwd=tmp, capture_output=True, text=True, check=False)
+                    self.assertEqual(0, build.returncode, build.stdout[-2000:])
+                    output = Path(tmp) / f"qa-{name}"
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), str(Path(tmp) / f"{name}.pdf"),
+                         "--profile", "standalone", "--output-dir", str(output)],
+                        capture_output=True, text=True, check=False)
+                    self.assertEqual(exit_code, result.returncode, result.stdout + result.stderr)
+                    issues = json.loads((output / "report.json").read_text())["issues"]
+                    self.assertEqual(codes, {issue["code"] for issue in issues})
+                    named = " ".join(str(issue["text"]) for issue in issues)
+                    for word in words:
+                        self.assertIn(word, named)
 
 
 class VisualQaToolDiagnosticsTests(unittest.TestCase):
