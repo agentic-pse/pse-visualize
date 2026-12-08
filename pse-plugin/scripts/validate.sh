@@ -49,6 +49,8 @@ export PYTHONDONTWRITEBYTECODE=1
 "$validation_python" "$repository_root/scripts/package_inventory.py" check pse
 "$validation_python" -m unittest discover -s "$repository_root/tests" -p 'test_*.py' -v
 "$validation_python" "$repository_root/plugin/scripts/workflow/install_pse_hooks.py" --check
+# The shipped example must satisfy the dataset convention; -S proves the checker is stdlib-only.
+"$validation_python" -S "$repository_root/plugin/scripts/sources/check_dataset.py" --strict "$repository_root/examples/heptane-vapor-pressure"
 
 prose_paths=("$repository_root/plugin/.codex-plugin" "$repository_root/plugin/.claude-plugin" "$repository_root/plugin/.antigravity-plugin" "$repository_root/plugin/skills")
 for optional in references assets README.md AGENTS.md; do

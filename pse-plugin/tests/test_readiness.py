@@ -19,7 +19,6 @@ class ReadinessTests(unittest.TestCase):
             "readiness": {
                 "zotero_local_api": {"ready": False},
                 "retained_corpus": {"ready": True},
-                "data": {"ready": True},
                 "mathpix": {"ready": False, "reason": "explicit library consent is not granted"},
             },
         }
@@ -147,6 +146,7 @@ class ReadinessTests(unittest.TestCase):
         self.assertIn("Workflow automation (optional) — ready", output)
         self.assertIn("Sources — partial", output)
         self.assertIn("Retained corpus: ready", output)
+        self.assertNotIn("Retained data", output)
         self.assertIn("Mathpix: not ready (explicit library consent is not granted)", output)
 
     def test_broken_or_missing_mutool_is_diagnosed_not_reported_present(self) -> None:
