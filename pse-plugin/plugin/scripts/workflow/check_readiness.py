@@ -159,7 +159,7 @@ def report() -> str:
     zotero_ready = bool(
         zotero_identified
         and any(readiness_line(readiness, key) == "ready"
-                for key in ("zotero_local_api", "retained_corpus", "data"))
+                for key in ("zotero_local_api", "retained_corpus"))
     )
     mathpix_entry = readiness.get("mathpix", {}) if isinstance(readiness, dict) else {}
     mathpix_ready = bool(zotero_identified and isinstance(mathpix_entry, dict) and mathpix_entry.get("ready") is True)
@@ -200,7 +200,7 @@ def report() -> str:
             lines.append("  Zotero companion: doctor response did not identify pse-zotero")
         else:
             lines.append("  Zotero companion: installed; read-only doctor completed")
-        for key, label in (("zotero_local_api", "Zotero local API"), ("retained_corpus", "Retained corpus"), ("data", "Retained data")):
+        for key, label in (("zotero_local_api", "Zotero local API"), ("retained_corpus", "Retained corpus")):
             lines.append(f"  {label}: {readiness_line(readiness, key)}")
         lines.append("  Standalone citation verifier: verify_citations.py (zero-dependency stdlib)")
         lines.append("  Source skills: pse:research, pse:zotero, pse:data")
