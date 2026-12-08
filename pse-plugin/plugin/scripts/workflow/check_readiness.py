@@ -3,9 +3,9 @@
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -18,7 +18,17 @@ from latex_visual_qa import TOOL_SOURCES, tool_problem  # noqa: E402  (one owner
 VISUAL_QA_TOOLS = ("pdffonts", "pdftotext", "pdftoppm", "mutool")
 LATIN_MODERN_OTF = ("lmroman10-regular.otf", "latinmodern-math.otf")
 CHEME_TEX_FILES = ("beamer.cls", "mhchem.sty")
-PINNED_TYPST_NAME = "typst-0.15.1"
+TIKZ_TEX_FILES = ("tikz.sty", "pgfplots.sty")
+TEX_ENGINES = ("lualatex", "pdflatex", "xelatex", "tectonic")
+BIB_TOOLS = ("biber", "bibtex")
+HOUSE_COMMANDS = ("kpsewhich", "lualatex", "latexmk", "biber", "dvilualatex", "dvisvgm")
+HOUSE_TEX_FILES = ("beamer.cls", "tikz.sty", "pgfplots.sty", "siunitx.sty", "booktabs.sty", "mhchem.sty")
+
+# The vendorable figure builder owns Typst discovery and version compatibility.
+_spec = importlib.util.spec_from_file_location(
+    "pse_typst_build", PLUGIN_ROOT / "assets/visualize/process-symbols/scripts/build.py")
+typst_build = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(typst_build)
 
 
 def doctor_status(executable: str | None) -> tuple[dict | None, str]:
@@ -29,6 +39,7 @@ def doctor_status(executable: str | None) -> tuple[dict | None, str]:
             [executable, "doctor", "--json"],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=30,
             check=False,
         )
@@ -79,57 +90,76 @@ def kpsewhich_present(filename: str, kpsewhich_bin: str | None = None) -> bool:
 
 
 def latex_check() -> str:
-    checker = PLUGIN_ROOT / "scripts/visualize/check-latex-toolchain.sh"
+    """Check the PSE house-template toolchain (Quarto with LuaLaTeX and Biber) without a shell."""
+    paths = {name: shutil.which(name) for name in ("quarto", *HOUSE_COMMANDS)}
+    for name, path in paths.items():
+        if not path:
+            return f"missing command: {name}"
     try:
-        result = subprocess.run(
-            ["bash", str(checker)], capture_output=True, text=True, timeout=30, check=False
-        )
+        root = subprocess.run(
+            [paths["kpsewhich"], "-var-value=TEXMFROOT"],
+            capture_output=True, text=True, errors="replace", timeout=15, check=False,
+        ).stdout.strip()
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"check could not run ({exc})"
-    if result.returncode == 0:
-        for line in result.stdout.splitlines():
-            if line.startswith("distribution: "):
-                return f"ready ({line.removeprefix('distribution: ').strip()})"
-        return "ready (PSE LaTeX toolchain)"
-    first_line = next((line.strip() for line in result.stderr.splitlines() if line.strip()), "check failed")
-    return first_line.removeprefix("PSE LaTeX toolchain check failed: ")
+    if not root or not Path(root).is_dir():
+        return f"active TeX distribution root is missing or unreadable: {root or '<empty>'}"
+    tinytex = (Path.home() / ".TinyTeX").resolve()
+    uses_tinytex = Path(root).resolve() == tinytex
+    for name in HOUSE_COMMANDS:
+        resolved = Path(paths[name]).resolve()
+        if resolved.is_relative_to(tinytex) != uses_tinytex:
+            where = "outside TinyTeX" if uses_tinytex else f"inside TinyTeX while active TEXMFROOT is {root}"
+            return f"{name} resolves {where}: {resolved}"
+    for filename in HOUSE_TEX_FILES:
+        if not kpsewhich_present(filename, paths["kpsewhich"]):
+            return f"missing TeX file: {filename}"
+    return f"ready ({'TinyTeX' if uses_tinytex else 'TeX Live'} ({root}))"
 
 
-def find_typst() -> str | None:
-    pinned = Path.home() / ".local/bin" / PINNED_TYPST_NAME
-    if pinned.is_file() and os.access(pinned, os.X_OK):
-        return str(pinned)
-    return shutil.which("typst")
+def typst_line(found: tuple[str, str] | None) -> str:
+    if found:
+        return f"{found[1]} at {found[0]}"
+    on_path = shutil.which("typst")
+    if not on_path:
+        return "not found"
+    version = typst_build.typst_version(on_path)
+    minimum = ".".join(map(str, typst_build.MINIMUM_VERSION))
+    if version is None:
+        return f"{on_path} did not report a version"
+    return f"{version} on PATH is older than {minimum}"
 
 
 def _format_tool_group(missing: list[str]) -> str:
     return "ready" if not missing else f"missing {', '.join(missing)}"
 
 
-def report() -> str:
+def _tex_files(names: tuple[str, ...], kpsewhich: str | None) -> str:
+    if not kpsewhich:
+        return "not checked (kpsewhich not found)"
+    return _format_tool_group([name for name in names if not kpsewhich_present(name, kpsewhich)])
+
+
+def sections() -> list[dict]:
     git = shutil.which("git")
     python_ready = sys.version_info >= (3, 11)
     python_version = ".".join(map(str, sys.version_info[:3]))
     core_ready = git is not None and python_ready
 
-    lualatex = shutil.which("lualatex")
+    engines = [name for name in TEX_ENGINES if shutil.which(name)]
+    bib_tools = [name for name in BIB_TOOLS if shutil.which(name)]
     latexmk = shutil.which("latexmk")
     quarto = shutil.which("quarto")
     kpsewhich = shutil.which("kpsewhich")
     snakemake = shutil.which("snakemake")
-    typst = find_typst()
+    typst = typst_build.find_typst()
 
-    # Separate plain LaTeX from Quarto/Beamer/ChemE and optional Snakemake automation.
-    plain_latex_state = tier_state([lualatex is not None, latexmk is not None])
-    cheme_missing = (
-        ["kpsewhich"]
-        if not kpsewhich
-        else [name for name in CHEME_TEX_FILES if not kpsewhich_present(name, kpsewhich)]
-    )
+    # Any engine serves plain LaTeX; Quarto/Beamer/TikZ and the house templates are optional on top.
+    plain_latex_state = "ready" if engines else "unavailable"
+    house_missing = [name for name in ("lualatex", "biber") if not shutil.which(name)]
+    cheme = _tex_files(CHEME_TEX_FILES, kpsewhich)
+    quarto_cheme_state = tier_state([quarto is not None, bool(engines) and cheme == "ready"])
     latex_status = latex_check()
-    quarto_cheme_state = tier_state(
-        [quarto is not None, not cheme_missing and latex_status.startswith("ready ")]
-    )
 
     # Actual runtime dependencies of shipped visualization & QA skills.
     matplotlib_ready = python_module_available("matplotlib")
@@ -165,54 +195,89 @@ def report() -> str:
     mathpix_ready = bool(zotero_identified and isinstance(mathpix_entry, dict) and mathpix_entry.get("ready") is True)
     sources_state = tier_state([zotero_ready, mathpix_ready])
 
-    lines = [
-        "PSE readiness (read-only)",
-        f"Core — {'ready' if core_ready else 'incomplete'}",
-        f"  Git: {'present' if git else 'missing'}",
-        f"  Python: {python_version} ({'supported' if python_ready else 'Python 3.11 or newer required'})",
-        "  Skills: pse:setup, pse:design, pse:build, pse:analyze, pse:review",
-        "  Numerical runs also need the repository's selected solver and dependencies.",
-        f"Documents (Plain LaTeX) — {plain_latex_state}",
-        f"  LuaLaTeX: {'present' if lualatex else 'missing'}",
-        f"  latexmk: {'present' if latexmk else 'missing'}",
-        "  Skills: pse:latex, pse:tikz",
-        f"Documents (Quarto / Beamer / ChemE) — {quarto_cheme_state}",
-        f"  Quarto: {'present' if quarto else 'missing'}; used by pse:quarto and manuscript rendering",
-        f"  Beamer / ChemE packages (beamer.cls, mhchem.sty): {_format_tool_group(cheme_missing)}",
-        f"  LaTeX toolchain check: {latex_status}",
-        "  Skills: pse:quarto, pse:beamer, pse:tikz",
-        f"Visuals & QA — {visuals_state}",
-        f"  matplotlib (pse:plot): {'present' if matplotlib_ready else 'missing'}",
-        f"  cv2 / OpenCV (pse:digitize): {'present' if cv2_ready else 'missing'}",
-        f"  PDF visual QA (pdffonts, pdftotext, pdftoppm, mutool; latex_visual_qa.py): {qa_status}",
-        f"  Flowsheet Typst & Latin Modern OTF (typst, lmroman10-regular.otf, latinmodern-math.otf; pse:flowsheet): {_format_tool_group(flowsheet_missing)}",
-        f"Workflow automation (optional) — {workflow_auto_state}",
-        f"  Snakemake: {'present' if snakemake else 'missing'}; optional workflow automation for pse:setup and pse:analyze",
-        f"Sources — {sources_state}",
+    if sys.platform == "win32":
+        hooks_state, hooks_detail = "unavailable", "POSIX-only; core skills work natively on Windows without hooks"
+    else:
+        hooks_state, hooks_detail = "opt-in", "Registration is not checked here; core skills work without hooks"
+
+    if zotero is None:
+        source_details = [f"Zotero companion: unavailable ({doctor_error})"]
+    else:
+        source_details = [
+            "Zotero companion: installed; read-only doctor completed" if zotero_identified
+            else "Zotero companion: doctor response did not identify pse-zotero",
+            *(f"{label}: {readiness_line(readiness, key)}"
+              for key, label in (("zotero_local_api", "Zotero local API"), ("retained_corpus", "Retained corpus"))),
+        ]
+    source_details += [
+        "Standalone citation verifier: verify_citations.py (zero-dependency stdlib)",
+        "Source skills: pse:research, pse:zotero, pse:data",
     ]
     if zotero is None:
-        lines.append(f"  Zotero companion: unavailable ({doctor_error})")
-        lines.append("  Standalone citation verifier: verify_citations.py (zero-dependency stdlib)")
-        lines.append("  Source skills: pse:research, pse:zotero, pse:data")
-        lines.append("  Mathpix: not checked; pse:zotero")
+        source_details.append("Mathpix: not checked; pse:zotero")
     else:
-        if not zotero_identified:
-            lines.append("  Zotero companion: doctor response did not identify pse-zotero")
-        else:
-            lines.append("  Zotero companion: installed; read-only doctor completed")
-        for key, label in (("zotero_local_api", "Zotero local API"), ("retained_corpus", "Retained corpus")):
-            lines.append(f"  {label}: {readiness_line(readiness, key)}")
-        lines.append("  Standalone citation verifier: verify_citations.py (zero-dependency stdlib)")
-        lines.append("  Source skills: pse:research, pse:zotero, pse:data")
         if isinstance(mathpix_entry, dict) and mathpix_entry.get("ready") is True:
             mathpix_state = "ready (local mpx command and recorded consent)"
         elif isinstance(mathpix_entry, dict) and isinstance(mathpix_entry.get("reason"), str):
             mathpix_state = f"not ready ({mathpix_entry['reason']})"
         else:
             mathpix_state = "not reported"
-        lines.append(f"  Mathpix: {mathpix_state}; used by pse:zotero (no conversion is run by this check)")
+        source_details.append(f"Mathpix: {mathpix_state}; used by pse:zotero (no conversion is run by this check)")
+
+    groups = [
+        ("Core", "ready" if core_ready else "incomplete", [
+            f"Git: {'present' if git else 'missing'}",
+            f"Python: {python_version} ({'supported' if python_ready else 'Python 3.11 or newer required'})",
+            "Skills: pse:setup, pse:design, pse:build, pse:analyze, pse:review",
+            "Numerical runs also need the repository's selected solver and dependencies.",
+        ]),
+        ("Documents (Plain LaTeX)", plain_latex_state, [
+            f"TeX engines: {', '.join(engines) or 'none found (lualatex, pdflatex, xelatex, or tectonic)'}",
+            f"Bibliography tools: {', '.join(bib_tools) or 'none found (biber or bibtex)'}",
+            f"latexmk: {'present' if latexmk else 'missing'}",
+            f"LuaLaTeX + Biber (optional; PSE house templates): {_format_tool_group(house_missing)}",
+            "Skills: pse:latex, pse:tikz",
+        ]),
+        ("Documents (Quarto / Beamer / ChemE)", quarto_cheme_state, [
+            f"Quarto: {'present' if quarto else 'missing'}; used by pse:quarto and manuscript rendering",
+            f"Beamer / ChemE packages (beamer.cls, mhchem.sty): {cheme}",
+            f"TikZ packages (tikz.sty, pgfplots.sty): {_tex_files(TIKZ_TEX_FILES, kpsewhich)}",
+            f"PSE house LaTeX toolchain check: {latex_status}",
+            "Skills: pse:quarto, pse:beamer, pse:tikz",
+        ]),
+        ("Visuals & QA", visuals_state, [
+            f"matplotlib (pse:plot): {'present' if matplotlib_ready else 'missing'}",
+            f"cv2 / OpenCV (pse:digitize): {'present' if cv2_ready else 'missing'}",
+            f"PDF visual QA (pdffonts, pdftotext, pdftoppm, mutool; latex_visual_qa.py): {qa_status}",
+            f"Flowsheet Typst & Latin Modern OTF (typst, lmroman10-regular.otf, latinmodern-math.otf; pse:flowsheet): {_format_tool_group(flowsheet_missing)}",
+            f"Typst: {typst_line(typst)}",
+        ]),
+        ("Workflow automation (optional)", workflow_auto_state, [
+            f"Snakemake: {'present' if snakemake else 'missing'}; optional workflow automation for pse:setup and pse:analyze",
+        ]),
+        ("Stop hooks (optional)", hooks_state, [hooks_detail]),
+        ("Sources", sources_state, source_details),
+    ]
+    return [{"name": name, "status": status, "details": details} for name, status, details in groups]
+
+
+def report() -> str:
+    lines = ["PSE readiness (read-only)"]
+    for section in sections():
+        lines.append(f"{section['name']} — {section['status']}")
+        lines.extend(f"  {detail}" for detail in section["details"])
     return "\n".join(lines)
 
 
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="print the same report as JSON")
+    args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")  # Windows code pages may lack a character.
+    print(json.dumps({"platform": sys.platform, "sections": sections()}, indent=2) if args.json else report())
+    return 0
+
+
 if __name__ == "__main__":
-    print(report())
+    raise SystemExit(main())
