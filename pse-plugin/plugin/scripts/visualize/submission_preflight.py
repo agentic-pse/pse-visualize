@@ -8,12 +8,22 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflow"))
+from pse_hook_common import CONTEXT, nearest_context
+
 
 DEFAULT_MAX_MB = 10.0
+
+SYNC_BIBLIOGRAPHY = Path(__file__).resolve().parents[1] / "sources/sync_bibliography.py"
+PROJECT_SNAPSHOT = Path("docs/scientific/latex/references.bib")
+BIB_EXPORT_DECLARATION = re.compile(
+    r"(?im)^[ \t]*(?:[-*][ \t]+)?bibliography[ \t]+export[ \t]*:[ \t]*([^\r\n]*?)[ \t]*$"
+)
 
 BIB_CMD_RE = re.compile(r"\\(?:bibliography|addbibresource|printbibliography)\b")
 INCLUDE_CMD_RE = re.compile(
@@ -481,11 +491,49 @@ def _discover_entry_and_root(target: Path) -> tuple[Path, Path | None]:
     return root_dir, tex_candidates[0].resolve() if tex_candidates else None
 
 
+def _bibliography_findings(root_dir: Path, bib_source: Path | None) -> list[PreflightFinding]:
+    """Compare the project snapshot with its configured Better BibTeX export; silent when none is configured."""
+    context = nearest_context(root_dir, Path(root_dir.anchor))
+    project = context.parents[len(CONTEXT.parts) - 1] if context else None
+    base, snapshot = (project, PROJECT_SNAPSHOT) if project else (root_dir, Path("references.bib"))
+    if bib_source is None:
+        if context is None:
+            return []
+        text = context.read_text(encoding="utf-8", errors="replace")
+        declared = [value.strip("`") for value in BIB_EXPORT_DECLARATION.findall(text) if value.strip("`")]
+        if not declared:
+            return []
+        if len(declared) > 1:
+            return [PreflightFinding(
+                severity="warning", code="bibliography_export_unusable", path=CONTEXT.as_posix(), line=None,
+                message="several `bibliography export:` lines are declared; keep one (freshness not checked)")]
+        bib_source = project / Path(declared[0]).expanduser()
+
+    source, destination = bib_source.expanduser().resolve(), base / snapshot
+    result = subprocess.run(
+        [sys.executable, str(SYNC_BIBLIOGRAPHY), str(source), str(destination), "--check"],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode == 0:
+        return []
+    if result.returncode == 1 and result.stdout.startswith("Bibliography differs"):
+        command = shlex.join(["python3", str(SYNC_BIBLIOGRAPHY), str(source), str(destination)])
+        severity, code = "error", "bibliography_stale"
+        message = (f"snapshot is missing or differs from the Better BibTeX export {source}; "
+                   f"refresh through the approved pse:zotero route: {command}")
+    else:
+        reason = (result.stderr.strip().splitlines() or ["no diagnostic"])[-1]
+        severity, code = "warning", "bibliography_export_unusable"
+        message = f"freshness not checked: {reason}"
+    return [PreflightFinding(severity=severity, code=code, path=snapshot.as_posix(), line=None, message=message)]
+
+
 def audit_submission(
     target: Path,
     *,
     double_blind: bool = False,
     max_mb: float = DEFAULT_MAX_MB,
+    bib_source: Path | None = None,
 ) -> dict[str, object]:
     root_dir, entry_tex = _discover_entry_and_root(target)
     findings: list[PreflightFinding] = []
@@ -634,6 +682,9 @@ def audit_submission(
                 )
             )
 
+    # A configured Better BibTeX export must match the committed snapshot.
+    findings.extend(_bibliography_findings(root_dir, bib_source))
+
     # 6. Stray editorial / rebuttal / cover-letter / scratch / auxiliary files
     bundle_bytes = 0
     for path in all_files:
@@ -710,6 +761,12 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_MAX_MB,
         help=f"Bundle size warning threshold in MB (default: {DEFAULT_MAX_MB})",
     )
+    parser.add_argument(
+        "--bib-source",
+        type=Path,
+        help="Better BibTeX export to check the snapshot against "
+             "(default: the `bibliography export:` line in docs/scientific/CONTEXT.md)",
+    )
     parser.add_argument("--warnings-as-errors", action="store_true", help="Exit 1 on warnings too")
     parser.add_argument("--json", action="store_true", help="Emit structured JSON report")
     args = parser.parse_args(argv)
@@ -721,7 +778,9 @@ def main(argv: list[str] | None = None) -> int:
         print("submission_preflight error: --max-mb must be positive", file=sys.stderr)
         return 2
 
-    report = audit_submission(args.target, double_blind=args.double_blind, max_mb=args.max_mb)
+    report = audit_submission(
+        args.target, double_blind=args.double_blind, max_mb=args.max_mb, bib_source=args.bib_source
+    )
     if args.json:
         print(json.dumps(report, indent=2))
     else:

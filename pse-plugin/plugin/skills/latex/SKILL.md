@@ -7,7 +7,7 @@ metadata:
   pse-tags: "quarto-pipeline, latex-toolbox"
   pse-routing:
     direct: [rendering-guide]
-    conditional: [latex-layout-and-qa, scientific-writing, manuscript-checkpoint, quarto-execution, latex-figures, operating-model]
+    conditional: [latex-layout-and-qa, scientific-writing, manuscript-checkpoint, quarto-execution, latex-figures, operating-model, bibliography]
 ---
 
 # LaTeX document workflow
@@ -35,6 +35,10 @@ the repository's existing build route and use `pse:quarto`, `pse:beamer`,
 or `pse:tikz` for their owned paths. Keep one
 retained data authority and one interpretation. Apply [latex-layout-and-qa](../../references/visualize/latex-layout-and-qa.md) to every selected PDF and inspect
 the complete output at intended size.
+
+When the project records a `bibliography export:` line, run the
+[bibliography freshness check](../../references/sources/bibliography.md#freshness-check)
+before delivering a PDF; release preflight runs it automatically.
 
 For manuscript release completion, follow
 [release build verification](../../references/visualize/rendering-guide.md#release-build-verification)
