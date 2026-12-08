@@ -41,26 +41,25 @@ FITTING_AFTER = re.compile(
     r"|targets?|weights?|residuals?|figures?|campaigns?|stud(?:y|ies)|designs?|coordinates?|data"
     r"|observations?|based|against|onto)\b", re.I)
 SOFTWARE_AFTER = re.compile(r"[\s-]+(?:tests?|suites?|checks?)\b", re.I)
-# A sentence that names fitted quantities, and no software object, uses the fitting sense.
+# A sentence that names fitted data or quantities, and no software object, uses the fitting sense.
 FITTING_SENTENCE = re.compile(
-    r"\b(?:parameters?|coefficients?|constants?|fit(?:s|ted|ting)?|residuals?|least[- ]squares|measurements?"
+    r"\b(?:parameters?|coefficients?|constants?|data|fit(?:s|ted|ting)?|residuals?|least[- ]squares|measurements?"
     r"|observations?|experiments?|experimental|isotherms?|correlations?|R\s*\^?\s*2|R²)\b", re.I)
 SOFTWARE_SENTENCE = re.compile(
     r"\b(?:tests?|suites?|checks?|CI|commits?|refactor\w*|bugs?|builds?|releases?|code|software|versions?"
-    r"|patch(?:es|ed)?|updates?|updated|parsers?|parsing|fix(?:es|ed|ing)?|merg(?:e|ed|es|ing)|scripts?"
-    r"|tools?|export(?:s|ed|ing)?|brok(?:e|en)|break(?:s|ing)?|files?)\b", re.I)
+    r"|patch(?:es|ed)?|parsers?|parsing|merg(?:e|ed|es|ing)|scripts?|tools?|export(?:s|ed|ing)?)\b"
+    r"|\bafter\s+(?:the|an?)\s+update\b", re.I)
 # A process route is a domain object, not a returned route.
 PROCESS_ROUTE = re.compile(
-    r"(?:\b(?:process|synthesis|synthetic|reaction|production|separation|manufacturing|catalytic|purification"
+    r"\b(?:process|synthesis|synthetic|reaction|production|separation|manufacturing|catalytic|purification"
     r"|recovery|recycle|conversion|processing|chemical|biochemical|electrochemical|thermochemical"
     r"|hydrometallurgical|pyrometallurgical|extractive|membrane|adsorption|absorption|distillation"
-    r"|crystallization|evaporation|leaching|\w+-based)"
-    r"|\b(?-i:[A-Z][a-z]+(?:-[A-Z][a-z]+)+))[\s-]+$",
+    r"|crystallization|evaporation|leaching|Haber-Bosch|Fischer-Tropsch|Solvay|Ostwald|Hall-H[eé]roult|\w+-based)[\s-]+$",
     re.I)
 # Robustness to a named perturbation states its failure case; robust control and estimation are domain terms.
 ROBUST_SCOPED = re.compile(
     r"[\s-]+(?:to|against|under|with\s+respect\s+to)\s+"
-    r"(?!(?:everything|anything|all|failures?|errors?|issues?|problems?|changes?)\b)"
+    r"(?!(?:everything|anything|all|failures?|errors?|issues?|problems?|changes?)(?=\s*(?:$|[.,;:\)\]\n])))"
     r"|[\s-]+(?:optimi[sz]ation|control(?:lers?|s)?|MPC|estimat(?:ion|ors?)|statistics|regression|stability"
     r"|design|analysis|margins?)\b", re.I)
 DIAGNOSTIC_BEFORE = re.compile(
