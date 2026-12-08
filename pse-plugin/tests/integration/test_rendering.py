@@ -100,6 +100,40 @@ Body text.
                     images = subprocess.check_output(["pdfimages", "-list", str(pdf)], text=True).splitlines()[2:]
                     self.assertEqual([], images)
 
+    def test_quarto_fixture_renders_article_and_beamer_deck(self):
+        for tool in ("quarto", "lualatex", "kpsewhich", "pdfinfo", "pdftotext"):
+            if not shutil.which(tool):
+                self.skipTest(f"{tool} is unavailable")
+        for package in ("scrartcl.cls", "beamerthememoloch.sty", "chemplants.sty", "glossaries-extra.sty", "unicode-math.sty"):
+            if subprocess.run(["kpsewhich", package], capture_output=True).returncode:
+                self.skipTest(f"{package} is unavailable")
+
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "quarto"
+            shutil.copytree(ROOT / "tests/fixtures/quarto-chemical-engineering", project,
+                            ignore=shutil.ignore_patterns("builds", ".quarto"))
+            render = ROOT / "plugin/assets/visualize/project/quarto/render.sh"
+            # Width/height ratios: A4 portrait article and 16:9 deck.
+            for source, target, title, ratio in (
+                ("article.qmd", "pdf", "Quarto + LaTeX: a chemical-engineering bundle in action", 595.276 / 841.89),
+                ("deck.qmd", "beamer", "The chemical engineer’s Quarto + LaTeX toolkit", 16 / 9),
+            ):
+                with self.subTest(document=source):
+                    build = subprocess.run(["bash", str(render), source, "--to", target],
+                                           cwd=project, capture_output=True, text=True)
+                    self.assertEqual(0, build.returncode, build.stdout[-4000:] + build.stderr[-4000:])
+                    # Quarto reports unresolved citations and cross-references only as warnings.
+                    self.assertNotRegex(build.stdout + build.stderr, r"(?i)\bwarn")
+                    pdf = project / "builds" / Path(source).with_suffix(".pdf")
+                    width, height = re.search(r"Page size:\s+([\d.]+) x ([\d.]+)",
+                                              subprocess.check_output(["pdfinfo", str(pdf)], text=True)).groups()
+                    self.assertAlmostEqual(ratio, float(width) / float(height), places=3)
+                    text = subprocess.check_output(["pdftotext", str(pdf), "-"], text=True)
+                    self.assertIn(title, " ".join(text.split()))
+                    self.assertNotIn("??", text)  # unresolved LaTeX reference
+                    if source == "article.qmd":
+                        self.assertIn("Supported bundle tool catalog", text)
+
     def test_matplotlib_project_style_renders_scoped_group_mapping(self):
         if importlib.util.find_spec("matplotlib") is None:
             self.skipTest("matplotlib is required for the selected style rendering check")
