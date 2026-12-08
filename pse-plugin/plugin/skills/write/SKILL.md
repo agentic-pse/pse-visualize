@@ -8,7 +8,7 @@ metadata:
   pse-tags: "workflow"
   pse-routing:
     direct: [scientific-writing, manuscript-review]
-    conditional: [operating-model, scientific-method, latex-layout-and-qa, failure-triage]
+    conditional: [operating-model, scientific-method, latex-layout-and-qa, failure-triage, referee-responses, manuscript-audits, manuscript-checkpoint, bibliography, retrospective]
 ---
 
 # Write papers
@@ -32,6 +32,8 @@ to select reviews for revisions, including the [subtraction and emphasis pass](.
 after several rounds. Before substantive manuscript work, run the
 [framing and currency check](../../references/workflow/manuscript-review.md#framing-and-currency-check) and report its warnings.
 For an internal referee round, use the [brief, triage, and reporting procedure](../../references/workflow/manuscript-review.md#internal-referee-rounds).
+For a reply to journal referees or a cover letter, follow [referee responses](../../references/workflow/referee-responses.md).
+For a requested writing retrospective, read [retrospective](../../references/workflow/retrospective.md).
 
 Inspect the accepted question, formulation, methods, evidence, retained results,
 sources, audience, and intended endpoint. Before using any retained result, follow the
@@ -60,7 +62,7 @@ with its record locator.
 
 ## Finish
 
-For manuscript citations, apply the [bibliography snapshot protocol](../../references/workflow/manuscript-review.md#bibliography-snapshot)
+For manuscript citations, apply the [bibliography snapshot protocol](../../references/sources/bibliography.md)
 and verify BibTeX entries before submission with
 `python3 <plugin>/scripts/sources/verify_citations.py <references.bib>`.
 For any durable edit, run
@@ -68,13 +70,13 @@ For any durable edit, run
 and handle its advisories as the [source scan procedure](../../references/workflow/manuscript-review.md#reader-facing-identifiers) says.
 
 After applying a story-tightness, supplement-pruning, or subtraction plan, hand the diff to an
-independent `pse:review` pass under the [post-trim guard](../../references/workflow/manuscript-review.md#post-trim-guard)
+independent `pse:review` pass under the [post-trim guard](../../references/workflow/manuscript-audits.md#post-trim-guard)
 before merge or submission.
 
 For a routine edit without a final checkpoint, verify the changed passage and
 run the project build only when the change affects rendering.
 
-For a draft, rewrite, or endpoint named by the [final manuscript checkpoint](../../references/workflow/manuscript-review.md#final-manuscript-checkpoint),
+For a draft, rewrite, or endpoint named by the [final manuscript checkpoint](../../references/workflow/manuscript-checkpoint.md#final-manuscript-checkpoint),
 check renderer capability, render the whole document, and inspect the pages.
 Use `pse:latex` or `pse:quarto` for manuscript and report rendering, and
 `pse:beamer`, `pse:tikz`, or `pse:plot` for their respective outputs. When the

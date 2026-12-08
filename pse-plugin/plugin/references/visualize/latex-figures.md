@@ -8,7 +8,7 @@ extension, not as a separate public workflow stage.
 
 See [latex-layout-and-qa](latex-layout-and-qa.md) for engine, preamble, package,
 library, and document-profile decisions. This reference owns figure backend,
-source, and rendering rules.
+source, geometry, and rendering rules.
 
 ## Choose the backend
 
@@ -72,6 +72,51 @@ TikZ externalization is an optional performance mode for expensive figures. Use
 stable names and a controlled build script; generated cache files belong in
 `builds/`, not beside the source. Do not enable arbitrary `shell-escape`,
 `\addplot shell`, gnuplot calls, or `\write18` in ordinary figure source.
+
+## Geometry rules
+
+### Reserve label zones
+
+- Place labels in named zones above, below, or beside the drawing — never across a pipe, stream, axis, or equipment symbol.
+- Anchor labels to named nodes or explicit zone coordinates (`anchor=west` / `anchor=east` so text grows away from the drawing). Move explanatory prose to the caption.
+- Add explicit bounding-box clearance when a caption or neighboring figure can approach the lowest node:
+
+```latex
+\path ([yshift=-4mm]current bounding box.south) node[inner sep=0] {};
+```
+
+### Route connectors as a separate layer
+
+- Choose start and end anchors before drawing connectors; route around node interiors and label zones.
+- Draw background regions first or on a background layer, and draw connectors before foreground nodes when paths might cross node text.
+- Treat a crossing as intentional only when it has named meaning (mark or bridge it); otherwise reroute. Prefer named nodes and relative placement over one-width coordinates.
+
+### Prefer one semantic demonstration per panel
+
+- Give independent concepts separate subfigures, panels, or table cells with their own `tikzpicture` coordinate systems; within one focused panel, put independent examples on separate rows.
+- Keep visible gutters between cells and fitted backgrounds (shared borders collapse after Beamer scaling).
+- Name each fitted background node built from a `local bounding box` around the complete panel content (including path extrema, control points, arrows, and stroke width) and place its caption relative to `.south` with at least 3 mm clearance:
+
+```latex
+\begin{tikzpicture}
+  \begin{scope}[local bounding box=panel-content]
+    % Named nodes and paths for one semantic demonstration.
+  \end{scope}
+  \begin{scope}[on background layer]
+    \node[pse panel frame,fit=(panel-content)] (panel-frame) {};
+  \end{scope}
+  \node[pse panel caption,below=4mm of panel-frame.south]
+    {Panel caption};
+\end{tikzpicture}
+```
+
+### Design for the smallest output profile
+
+Size a shared figure for the narrower of its article and Beamer placements first. `adjustbox` or `\resizebox` may enforce an outer limit, but scaling is not a repair for crowded geometry. Measure minimum clearance in the final PDF after scaling.
+
+### Keep overlays bounded
+
+`tikzmark` overlays require unique names, `remember picture,overlay`, and enough passes to stabilize. Route annotations toward the page interior and inspect the assembled page.
 
 ## Figure checks
 

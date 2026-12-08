@@ -1,4 +1,4 @@
 interface:
   display_name: "PSE: Execute and deliver — Write"
-  short_description: "Turn accepted evidence into a paper or report"
-  default_prompt: "Use $pse:write to write an evidence-supported paper from these findings."
+  short_description: "Turn accepted evidence into manuscripts, reports, or captions"
+  default_prompt: "Use $pse:write to write an evidence-supported manuscript, report, or caption from these findings."

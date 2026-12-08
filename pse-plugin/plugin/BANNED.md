@@ -58,25 +58,22 @@ detect; uncoded examples require editorial judgment.
 
 Before naming a durable file, class, test, record, or glossary entry, require
 either a domain source that uses the term with that meaning or the quantity,
-equation, or operation itself. Record the meaning, source, and scope beside
-the term in root `GLOSSARY.md`, or a glossary linked by `GLOSSARY-MAP.md`.
-Use `**Term**:`, a short definition, `_Avoid_: a, b`, required `Source:`, and
-optional code-span `Scope:` paths. Omit an empty avoid list. Missing sources are
-marked `sourceless` and reported. A rule with its own scope, exceptions, or
-other writing information belongs in `docs/scientific/CONTEXT.md` under
-`## Prose avoid rules`, not in a vocabulary entry. Setup moves only exact
-mappings and reports every row retained in place and why. An invented label
-with no source remains an Audit finding; repetition does not establish meaning.
+equation, or operation itself. Record the meaning, source, and scope as a
+sourced entry in the [project glossary format](references/workflow/scientific-projects.md);
+a rule with its own scope, exceptions, or other writing information belongs in
+that reference's prose avoid rules table, not in a vocabulary entry. Setup moves
+only exact mappings and reports every row retained in place and why. An
+invented label with no source remains an Audit finding; repetition does not
+establish meaning.
 
 For genuine domain terms, product names, and source titles that resemble a
 listed word, retain a sourced glossary entry rather than weakening a rule.
 The checker exempts quoted passages, fenced code, exact inline identifiers
-and filenames, and sourced glossary terms within their declared path scope
-(or throughout the root repository when `Scope:` is absent; mapped glossaries
-default to their own directories). It also applies glossary synonym-avoids
-and the scientific context's prose-rule table, including scoped exceptions.
-Mark exact identifiers and official filenames as inline code; a filename-like
-word in ordinary prose does not establish an exemption. State a concrete
-meaning using “term means …” or “term: …” when the word itself is necessary.
+and filenames, and sourced glossary terms within their declared scope, and it
+applies glossary synonym-avoids and the prose avoid rules table, including
+scoped exceptions. Mark exact identifiers and official filenames as inline
+code; a filename-like word in ordinary prose does not establish an exemption.
+State a concrete meaning using “term means …” or “term: …” when the word itself
+is necessary.
 
 Internal identifiers use the advisory [reader-facing identifier check](references/workflow/manuscript-review.md#reader-facing-identifiers). Visible monospace labels and hashes remain inspectable there; the literal terminology exemptions above are unchanged.

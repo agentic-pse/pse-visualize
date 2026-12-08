@@ -7,7 +7,7 @@ metadata:
   pse-tags: "quarto-pipeline, latex-toolbox"
   pse-routing:
     direct: [rendering-guide]
-    conditional: [latex-layout-and-qa, scientific-writing, manuscript-review, quarto-execution, latex-figures, operating-model]
+    conditional: [latex-layout-and-qa, scientific-writing, manuscript-checkpoint, quarto-execution, latex-figures, operating-model]
 ---
 
 # LaTeX document workflow
@@ -28,7 +28,7 @@ source-organization protocol in [latex-layout-and-qa](../../references/visualize
 Route prose edits to `pse:write`.
 For manuscript structure work, read the [writing principles](../../references/workflow/scientific-writing.md) in full.
 
-For final manuscript review, use the [manuscript checkpoint](../../references/workflow/manuscript-review.md#final-manuscript-checkpoint).
+For final manuscript review, use the [manuscript checkpoint](../../references/workflow/manuscript-checkpoint.md#final-manuscript-checkpoint).
 
 Resolve document type and selected outputs when ambiguous or material. Inspect
 the repository's existing build route and use `pse:quarto`, `pse:beamer`,

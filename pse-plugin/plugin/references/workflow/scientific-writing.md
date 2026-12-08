@@ -1,6 +1,6 @@
 # Scientific writing
 
-These conventions describe how established physical-engineering papers are built. A venue requirement or [standing editorial decision](manuscript-review.md#standing-editorial-decisions) overrides a convention, and a paper departs from one when its argument needs it. See [Sources](#sources) and apply [fitness for purpose](numerical-testing.md#fitness-for-purpose).
+These conventions describe how established physical-engineering papers are built. A venue requirement or [standing editorial decision](manuscript-review.md#standing-editorial-decisions) overrides a convention, and a paper departs from one when its argument needs it. Cited works resolve in [literature sources](literature-sources.md); referee responses and cover letters follow [referee responses](referee-responses.md). Apply [fitness for purpose](numerical-testing.md#fitness-for-purpose).
 
 ## Argument
 
@@ -121,7 +121,7 @@ Start from the skeleton shared by published papers of the same type and venue:
 
 ## Supplement
 
-The supplement keeps the main text readable. Cite its derivations, term-by-term expansions, extra cases, full tables, data, and notebooks from the main text. Keep the problem statement, new model relations, and validation summaries for main claims in the main text. Archive reusable data separately as machine-readable files because PDF supplements hinder reuse and receive less scrutiny (ACS Guide 3.1.4). When a supplement has outgrown its use, plan the cuts with the [supplement page-budget audit](manuscript-review.md#supplement-page-budget-audit).
+The supplement keeps the main text readable. Cite its derivations, term-by-term expansions, extra cases, full tables, data, and notebooks from the main text. Keep the problem statement, new model relations, and validation summaries for main claims in the main text. Archive reusable data separately as machine-readable files because PDF supplements hinder reuse and receive less scrutiny (ACS Guide 3.1.4). When a supplement has outgrown its use, plan the cuts with the [supplement page-budget audit](manuscript-audits.md#supplement-page-budget-audit).
 
 ## Evidence guard
 
@@ -157,81 +157,3 @@ Preserve supported content without inventing specifics or evidence, applying the
 - Match verbs to the evidence: write “considered during model selection” when alternatives were screened without presenting their comparison, and reserve “retained for comparison” for comparisons actually shown.
 - Remove temporal revision language such as “now” unless the manuscript explicitly compares defined versions.
 - Replace repository-ownership terms such as “owner,” “campaign,” and “retained result table” with the actual equation, calculation, validation study, or reported table meant for a reader.
-
-## Revision responses and cover letters
-
-### Peer-review rebuttal and response to referees
-
-A response to referees follows **answer, then show** (Noble 2017) and treats peer review as a structured scientific audit rather than a prose exercise:
-
-1. **Decompose every referee report into an atomic comment table.** Split compound paragraphs into numbered items (e.g., `R1.1`, `R1.2`, `R2.1`) and classify each item before editing:
-
-| ID | Category | Action required | Target location | Disposition |
-|---|---|---|---|---|
-| `R1.1` | New computation | Re-run flash grid with updated binary parameters | Section 3.2, Table 2 | Completed |
-| `R1.2` | Clarity | State mass vs. molar basis in caption | Figure 4 caption | Completed |
-| `R2.1` | Scope dispute | Keep isothermal scope; cite adiabatic bound | Section 2.1, p. 4 | Declined with evidence |
-
-2. **Complete all new runs and manuscript edits before drafting replies.** Never write a rebuttal reply that promises an unfinished calculation or cites a preliminary number. Reconcile every revised figure, table, and equation against retained outputs first, then apply [Fixing a review finding](#fixing-a-review-finding) so each requested addition lands in one home (main text or supplement) without duplicating claims.
-3. **Answer directly in sentence 1 and give an exact location pointer.** Quote each atomic comment verbatim. Open the response with a one-sentence direct answer (`We agree and updated ...` or `We kept ... because ...`), summarize the scientific evidence, give the exact manuscript locator (section, page, line, figure, or table), and quote the revised wording when concise.
-4. **Disagree respectfully with evidence.** When declining a requested change or additional calculation, state the physical, mathematical, or scope reason clearly, cite supporting numbers or published literature, and clarify the manuscript text at the point that prompted the question so future readers do not hit the same ambiguity.
-5. **Verify the diff with `latexdiff`.** Generate and compile a tracked-changes PDF against the submitted revision (`latexdiff submitted.tex revised.tex > diff.tex`) and confirm that every change promised in the response letter appears in the rendered diff with matching numbers, notation, and labels.
-
-### Cover letters
-
-A cover letter gives the editor a short summary, not a copy of the abstract: why this journal, what is new, and what the editor needs to route the paper (ACS Guide 2.4.4). For a resubmission, open with the manuscript ID and a concise summary of the principal revisions.
-
-## Sources
-
-Principles across the PSE writing and scientific-method references cite these works:
-
-- AACE International. *Cost Estimate Classification System — As Applied in Engineering, Procurement, and Construction for the Process Industries.* Recommended Practice 18R-97, 2020.
-- American Chemical Society. *ACS Guide to Scholarly Communication.* doi:10.1021/acsguide
-- Anderson, T. F.; Abrams, D. S.; Grens, E. A. Evaluation of parameters for nonlinear thermodynamic models. *AIChE J.* 1978, 24, 20. doi:10.1002/aic.690240103
-- Andrews, M. J. Guidelines for use of commercial software and diagnostics in articles for JFE. *J. Fluids Eng.* 2011, 133, 010201.
-- ASME. *Standard for Verification and Validation in Computational Fluid Dynamics and Heat Transfer.* ASME V&V 20-2009.
-- Barker, M. et al. Introducing the FAIR principles for research software (FAIR4RS). *Sci. Data* 2022, 9, 622. doi:10.1038/s41597-022-01710-x
-- Bazyleva, A. et al. Good reporting practice for thermophysical and thermochemical property measurements (IUPAC Technical Report). *Pure Appl. Chem.* 2021. doi:10.1515/pac-2020-0403
-- Biegler, L. T. *Nonlinear Programming: Concepts, Algorithms, and Applications to Chemical Processes.* SIAM, 2010.
-- BIPM. *The International System of Units (SI Brochure)*, 9th ed., 2019.
-- Buckheit, J. B.; Donoho, D. L. WaveLab and reproducible research. In *Wavelets and Statistics*, Springer, 1995. doi:10.1007/978-1-4612-2544-7_5
-- Celik, I. B. et al. Procedure for estimation and reporting of uncertainty due to discretization in CFD applications. *J. Fluids Eng.* 2008, 130, 078001.
-- Cohen, E. R. et al. *Quantities, Units and Symbols in Physical Chemistry* (IUPAC Green Book), 3rd ed., 2007.
-- Crameri, F.; Shephard, G. E.; Heron, P. J. The misuse of colour in science communication. *Nat. Commun.* 2020, 11, 5444. doi:10.1038/s41467-020-19160-7
-- Cummings, P. T. et al. Joint statement of editors of journals publishing thermophysical property data. *Fluid Phase Equilib.* 2009, 276, 165.
-- Ehrenberg, A. S. C. Rudiments of numeracy. *J. R. Stat. Soc. A* 1977, 140, 277.
-- Elsevier. Generative AI policies for journals, as stated in its guides for authors.
-- Eurachem. Magnusson, B.; Örnemark, U., Eds. *The Fitness for Purpose of Analytical Methods*, 2nd ed., 2014.
-- Gastel, B.; Day, R. A. *How to Write and Publish a Scientific Paper*, 9th ed. Cambridge University Press, 2022.
-- Goodman, S. N.; Fanelli, D.; Ioannidis, J. P. A. What does research reproducibility mean? *Sci. Transl. Med.* 2016, 8, 341ps12. doi:10.1126/scitranslmed.aaf5027
-- Gopen, G. D.; Swan, J. A. The science of scientific writing. *Am. Sci.* 1990, 78, 550.
-- Halmos, P. R. How to write mathematics. *Enseign. Math.* 1970, 16, 123.
-- Hyland, K. Writing without conviction? Hedging in science research articles. *Appl. Linguist.* 1996, 17, 433. doi:10.1093/applin/17.4.433
-- IAASB. *International Standard on Auditing 320: Materiality in Planning and Performing an Audit.*
-- IEEE Author Center. Structure your article.
-- JCGM 100:2008. *Evaluation of Measurement Data: Guide to the Expression of Uncertainty in Measurement* (GUM). doi:10.59161/JCGM100-2008E
-- Journal of Fluids Engineering. Editorial policy statement on the control of numerical accuracy (1986; revised 1993).
-- Journal of Open Source Software. Review criteria.
-- Knuth, D. E.; Larrabee, T.; Roberts, P. M. *Mathematical Writing.* MAA Notes 14, 1989.
-- Kontogeorgis, G. M. et al. Industrial requirements for thermodynamic and transport properties: 2020. *Ind. Eng. Chem. Res.* 2021, 60, 4987. doi:10.1021/acs.iecr.0c05356
-- Mathias, P. M. Guidelines for the analysis of vapor–liquid equilibrium data. *J. Chem. Eng. Data* 2017, 62, 2231. doi:10.1021/acs.jced.7b00582
-- Mensh, B.; Kording, K. Ten simple rules for structuring papers. *PLoS Comput. Biol.* 2017, 13, e1005619. doi:10.1371/journal.pcbi.1005619
-- Mermin, N. D. What's wrong with these equations? *Phys. Today* 1989, 42(10), 9.
-- National Academies of Sciences, Engineering, and Medicine. *Reproducibility and Replicability in Science.* 2019. doi:10.17226/25303
-- NETL. *Cost Estimation Methodology for NETL Assessments of Power Plant Performance* (QGESS), NETL-PUB-22580, 2021; updated as DOE-NETL-2024/4856, 2025.
-- Noble, W. S. Ten simple rules for writing a response to reviewers. *PLoS Comput. Biol.* 2017, 13, e1005730. doi:10.1371/journal.pcbi.1005730
-- Oberkampf, W. L.; Trucano, T. G. *Verification and Validation in Computational Fluid Dynamics.* SAND2002-0529, 2002. doi:10.2172/793406
-- Parkinson, C. N. *Parkinson's Law, and Other Studies in Administration.* Houghton Mifflin, 1957.
-- Raue, A. et al. Structural and practical identifiability analysis of partially observed dynamical models by exploiting the profile likelihood. *Bioinformatics* 2009, 25, 1923. doi:10.1093/bioinformatics/btp358
-- Rubin, E. S. et al. A proposed methodology for CO2 capture and storage cost estimates. *Int. J. Greenh. Gas Control* 2013, 17, 488. doi:10.1016/j.ijggc.2013.06.004
-- Saltelli, A. et al. Why so many published sensitivity analyses are false. *Environ. Model. Softw.* 2019, 114, 29. doi:10.1016/j.envsoft.2019.01.012
-- Smith, A. M.; Katz, D. S.; Niemeyer, K. E. Software citation principles. *PeerJ Comput. Sci.* 2016, 2, e86. doi:10.7717/peerj-cs.86
-- Sollaci, L. B.; Pereira, M. G. The introduction, methods, results, and discussion (IMRAD) structure: a fifty-year survey. *J. Med. Libr. Assoc.* 2004, 92, 364.
-- Swales, J. M. *Genre Analysis: English in Academic and Research Settings.* Cambridge University Press, 1990.
-- Taylor, B. N.; Kuyatt, C. E. *Guidelines for Evaluating and Expressing the Uncertainty of NIST Measurement Results.* NIST TN 1297, 1994. doi:10.6028/NIST.TN.1297
-- Thol, M. et al. EOS-LNG: a fundamental equation of state for the calculation of thermodynamic properties of liquefied natural gases. *J. Phys. Chem. Ref. Data* 2019, 48, 033102. doi:10.1063/1.5093800
-- Thompson, A.; Taylor, B. N. *Guide for the Use of the International System of Units (SI).* NIST SP 811, 2008.
-- TOP Guidelines (Transparency and Openness Promotion), Center for Open Science, 2025 update.
-- Whitesides, G. M. Whitesides' group: writing a paper. *Adv. Mater.* 2004, 16, 1375. doi:10.1002/adma.200400767
-- Wilkinson, M. D. et al. The FAIR guiding principles for scientific data management and stewardship. *Sci. Data* 2016, 3, 160018. doi:10.1038/sdata.2016.18
-- Zimmermann, A. W. et al. Techno-economic assessment guidelines for CO2 utilization. *Front. Energy Res.* 2020, 8, 5. doi:10.3389/fenrg.2020.00005

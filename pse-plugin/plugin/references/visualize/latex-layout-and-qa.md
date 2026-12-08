@@ -14,7 +14,7 @@ Follow a publisher or university venue template wherever it specifies class, fon
 | Quantities and units | `siunitx` | One notation for values, units, uncertainty, ranges, and aligned numeric columns. No manual unit typography. |
 | Chemical formulas | `mhchem` (`\ce{}`) | Use `chemmacros` only when its wider chemistry model is required; keep one syntax. |
 | Tables | `booktabs`, `siunitx`, `threeparttable` | Add `longtable`, `pdflscape`, or `tabularray` only when required; never mix competing table stacks. |
-| Citations | Venue BibTeX snapshot; otherwise `csquotes` + `biblatex` with Biber | Keep the committed snapshot at `docs/scientific/latex/references.bib` ([bibliography snapshot](../workflow/manuscript-review.md#bibliography-snapshot)). |
+| Citations | Venue BibTeX snapshot; otherwise `csquotes` + `biblatex` with Biber | Keep the committed snapshot at `docs/scientific/latex/references.bib` ([bibliography snapshot](../sources/bibliography.md)). |
 | Cross-references | `xurl`, then `hyperref`, `bookmark`, `cleveref` | Load in that order near the end of the preamble unless class-owned. |
 | Figures and floats | `graphicx`, `xcolor`, `placeins` (`\FloatBarrier`) | Use `\FloatBarrier` at semantic boundaries instead of forcing `[H]`. |
 | Process flowsheets | `pse:flowsheet` (Typst + CeTZ `process-symbols`) | Compile to vector PDF and embed via `graphicx`. Do not start new process flowsheets in `chemplants` or `chempid`. |
@@ -82,7 +82,7 @@ Treat mechanical correctness as the first check: no unresolved references, dupli
 
 - **Keep one authoritative manuscript edition:** advertise one current entrypoint and build command; remove obsolete drafts from navigation/build scripts or mark them unmistakably historical; never let a writing checker silently exclude a still-advertised draft; reconcile legacy sections and READMEs against current claims.
 - **Separate scientific correction from source reflow:** commit scientific corrections (identities, assumptions, methods, conditions, claims) before making a formatting-only commit that reflows prose to one sentence per line.
-- **Drafting versus final review:** use [story-spine triggers](../workflow/manuscript-review.md#story-spine-read) during revisions and the [final manuscript checkpoint](../workflow/manuscript-review.md#final-manuscript-checkpoint) before submission or publication handoff.
+- **Drafting versus final review:** use [story-spine triggers](../workflow/manuscript-review.md#story-spine-read) during revisions and the [final manuscript checkpoint](../workflow/manuscript-checkpoint.md#final-manuscript-checkpoint) before submission or publication handoff.
 - **Evidence selection:** present investigator-promoted results as one argument, sharing retained tables, figure sources, notation, and bibliography keys ([investigator promotion](../workflow/operating-model.md#continuation-and-investigator-promotion)).
 
 ### Make paragraphs and sentences inspectable
@@ -108,56 +108,11 @@ Use `booktabs` rules without vertical or double rules. Put one value per cell, f
 
 For accessible color, target at least 4.5:1 contrast for ordinary text and 3:1 for large text and essential marks; distinguish series by marker or line style in grayscale. For source table warnings, run `python3 <plugin>/scripts/visualize/latex_visual_qa.py --tex file.tex` (add `--warnings-as-errors` to fail on warnings); a copyable generator is at `assets/visualize/scientific_table.py`.
 
-## Geometry rules
-
-### Reserve label zones
-
-- Place labels in named zones above, below, or beside the drawing — never across a pipe, stream, axis, or equipment symbol.
-- Anchor labels to named nodes or explicit zone coordinates (`anchor=west` / `anchor=east` so text grows away from the drawing). Move explanatory prose to the caption.
-- Add explicit bounding-box clearance when a caption or neighboring figure can approach the lowest node:
-
-```latex
-\path ([yshift=-4mm]current bounding box.south) node[inner sep=0] {};
-```
-
-### Route connectors as a separate layer
-
-- Choose start and end anchors before drawing connectors; route around node interiors and label zones.
-- Draw background regions first or on a background layer, and draw connectors before foreground nodes when paths might cross node text.
-- Treat a crossing as intentional only when it has named meaning (mark or bridge it); otherwise reroute. Prefer named nodes and relative placement over one-width coordinates.
-
-### Prefer one semantic demonstration per panel
-
-- Give independent concepts separate subfigures, panels, or table cells with their own `tikzpicture` coordinate systems; within one focused panel, put independent examples on separate rows.
-- Keep visible gutters between cells and fitted backgrounds (shared borders collapse after Beamer scaling).
-- Name each fitted background node built from a `local bounding box` around the complete panel content (including path extrema, control points, arrows, and stroke width) and place its caption relative to `.south` with at least 3 mm clearance:
-
-```latex
-\begin{tikzpicture}
-  \begin{scope}[local bounding box=panel-content]
-    % Named nodes and paths for one semantic demonstration.
-  \end{scope}
-  \begin{scope}[on background layer]
-    \node[pse panel frame,fit=(panel-content)] (panel-frame) {};
-  \end{scope}
-  \node[pse panel caption,below=4mm of panel-frame.south]
-    {Panel caption};
-\end{tikzpicture}
-```
-
-### Design for the smallest output profile
-
-Size a shared figure for the narrower of its article and Beamer placements first. `adjustbox` or `\resizebox` may enforce an outer limit, but scaling is not a repair for crowded geometry. Measure minimum clearance in the final PDF after scaling.
-
-### Keep overlays bounded
-
-`tikzmark` overlays require unique names, `remember picture,overlay`, and enough passes to stabilize. Route annotations toward the page interior and inspect the assembled page.
-
 ## Release sequence
 
 Run these gates in order; a later gate does not excuse an earlier failure:
 
-1. **Source:** inspect node anchors, label zones, connector order, explicit dimensions, data paths, and smallest profile width.
+1. **Source:** inspect node anchors, label zones, connector order, explicit dimensions, data paths, and smallest profile width against the [TikZ geometry rules](latex-figures.md#geometry-rules).
 2. **Build and logs:** render selected targets following [release build verification](rendering-guide.md#release-build-verification). Inspect generated `.tex` when Pandoc or class behavior is uncertain; reject font substitutions. Because `latexmk` exits 0 with undefined citations or references, require `rg -n 'Citation.*undefined|There were undefined references' <build>.log` to print nothing on the final log.
 3. **Fonts:** require `pdffonts <pdf> | grep -c 'Type 3'` to report 0. Attribute any Type 3 font to its source (including embedded figures) and fix it before release.
 4. **Automated visual QA:** run `scripts/visualize/latex_visual_qa.py` on each final PDF (uses Poppler `pdffonts`/`pdftotext`/`pdftoppm` and MuPDF `mutool`; `montage` only for `--contact-sheet`). It checks text-to-text and text-to-vector geometry (stroked paths, ignoring fills), renders color and grayscale pages, and writes `report.json`. Seeded fixtures live in `tests/fixtures/latex-visual-qa/`.
