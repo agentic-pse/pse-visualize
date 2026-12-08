@@ -13,8 +13,10 @@ Vendor the files below from `assets/visualize/process-symbols/` in the installed
 ```sh
 mkdir -p vendor/process-symbols/scripts
 cp "$PSE_PLUGIN_ROOT/assets/visualize/process-symbols/"{lib.typ,symbols.typ,typst.toml} vendor/process-symbols/
-cp "$PSE_PLUGIN_ROOT/assets/visualize/process-symbols/scripts/build.sh" vendor/process-symbols/scripts/
+cp "$PSE_PLUGIN_ROOT/assets/visualize/process-symbols/scripts/"{build.py,build.sh} vendor/process-symbols/scripts/
 ```
+
+On native Windows, copy the same files with Explorer or `Copy-Item`.
 
 Create the standalone figure source at the paper root, or adjust the relative
 import from its directory. Give each equipment instance a unique name and
@@ -31,10 +33,22 @@ connect ports with CeTZ's `"instance.anchor"` syntax.
 })
 ```
 
-Run `vendor/process-symbols/scripts/build.sh process.typ` from the paper root.
-The script finds Latin Modern Roman and Math through `kpsewhich` (TeX Live or
-TinyTeX) and installs Typst 0.15.1 at `~/.local/bin/typst-0.15.1` on x86-64 or
-ARM64 Linux when needed. Typst fetches the pinned CeTZ 0.5.3 package on first use.
+Run one of these from the paper root:
+
+```sh
+vendor/process-symbols/scripts/build.sh process.typ          # Linux and macOS
+python vendor/process-symbols/scripts/build.py process.typ   # Linux, macOS, and Windows (Python 3.11+)
+```
+
+Both use a Typst 0.15 or newer already on `PATH`, then
+`~/.local/bin/typst-0.15.1` (`typst-0.15.1.exe` on Windows). They find Latin
+Modern Roman and Math through `kpsewhich` (TeX Live, TinyTeX, or MiKTeX). When no
+usable Typst exists, `build.sh` downloads the digest-checked 0.15.1 release on
+x86-64 or ARM64 Linux and macOS; `build.py` prints an install hint and downloads
+it (also on Windows) only with `--download`. Set `PSE_USE_PINNED_TYPST=1` to
+build with 0.15.1 even when another Typst is on `PATH`. `build.py` also accepts
+`--font-path DIR` for Latin Modern without a TeX installation. Typst fetches the
+pinned CeTZ 0.5.3 package on first use.
 Commit the figure's `.typ` and vector `.pdf` together. Include the PDF with
 `\includegraphics[width=\linewidth]{process.pdf}` from a LaTeX document using
 `graphicx`.
