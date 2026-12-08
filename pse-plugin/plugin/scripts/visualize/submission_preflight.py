@@ -57,14 +57,11 @@ ANONYMOUS_RE = re.compile(r"^\s*(?:anonymous(?:\s+authors?)?|blinded|redacted|om
 
 # Undefined-macro check. A macro counts as defined when the bundle, the loaded class or packages
 # (read through kpsewhich, following their own loads), or the TeX primitives below define it.
-MACRO_USE_RE = re.compile(r"\\([A-Za-z]+)")
+MACRO_USE_RE = re.compile(r"(?<!\\)(?:\\\\)*\\([A-Za-z]+)")
 DEFINITION_RE = re.compile(
     r"\\(?:[egx]?def|let|global\s*\\let|futurelet\s*\\[A-Za-z]+|(?:re)?newcommand|providecommand|newrobustcmd"
-    r"|renewrobustcmd|providerobustcmd|DeclareRobustCommand|(?:New|Renew|Provide|Declare)(?:Expandable)?DocumentCommand"
-    r"|DeclareUrlCommand|newtcbox|NewCommandCopy|RenewCommandCopy|DeclareCommandCopy|DeclareMathOperator|DeclarePairedDelimiter(?:X|XPP)?"
-    r"|DeclareMath(?:Symbol|Accent|Delimiter|Radical|Alphabet)|DeclareSymbolFontAlphabet|DeclareText(?:Symbol|Command"
-    r"|CommandDefault|Accent|Composite|FontCommand|SymbolDefault)|DeclareOldFontCommand|DeclareFontEncoding"
-    r"|DeclareSIUnit|DeclareSIPrefix|DeclareSIQualifier|newif|newlength|newcount|newdimen|newskip|newmuskip|newtoks"
+    r"|renewrobustcmd|providerobustcmd|(?:New|Renew|Provide|Declare)(?!Option\b)[A-Za-z]+"
+    r"|newtcbox|newif|newlength|newcount|newdimen|newskip|newmuskip|newtoks"
     r"|newbox|newsavebox|newread|newwrite|newlanguage|newfam|newinsert|chardef|mathchardef|countdef|dimendef|skipdef"
     r"|toksdef|font|UnicodeMathSymbol\s*\{[^{}]*\}|cs_(?:new|g?set)(?:_protected)?(?:_nopar)?(?:_eq)?:[Nc]\w*"
     r")\*?\s*(?:<>)?\s*\{?\s*\\([A-Za-z]+)"

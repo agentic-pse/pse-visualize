@@ -241,6 +241,33 @@ class SubmissionPreflightTests(unittest.TestCase):
             self.assertTrue(no_tex and all(item.severity == "warning" and "no TeX installation was read" in item.message
                                            for item in no_tex))
 
+    def test_line_breaks_and_custom_declare_definers_do_not_false_positive(self) -> None:
+        spec = importlib.util.spec_from_file_location("submission_preflight", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = root / "bundle"
+            texmf = root / "texmf"
+            bundle.mkdir()
+            texmf.mkdir()
+            (texmf / "article.cls").write_text("\\def\\documentclass{}\n\\def\\title{}\n\\def\\makecell{}\n")
+            (texmf / "derivative.sty").write_text("\\DeclareDerivative{\\pdv}{\\partial}\n")
+            main = bundle / "main.tex"
+            main.write_text(
+                "\\documentclass{article}\n"
+                "\\usepackage{derivative}\n"
+                "\\title{Short\\\\Subtitle}\n"
+                "\\begin{document}\n"
+                "\\makecell{Source\\\\range} and $\\pdv{f}{x}$ and \\\\\\rv\n"
+                "\\end{document}\n",
+                encoding="utf-8",
+            )
+            finder = lambda names: {name: texmf / name for name in names if (texmf / name).is_file()}
+            findings = module._undefined_macro_findings([main], bundle, finder)
+            self.assertEqual([("error", "\\rv", 5)], [(f.severity, f.message.split()[0], f.line) for f in findings])
+
     def test_missing_target_returns_exit_code_2(self) -> None:
         res = self.run_cli("/nonexistent/submission/dir")
         self.assertEqual(2, res.returncode)
