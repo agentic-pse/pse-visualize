@@ -30,7 +30,7 @@ Pass `--to pdf` for a configured PDF view. Verify the selected outputs from
 the populated sources.
 
 For presentation views, follow [slide-decks](../../references/visualize/slide-decks.md) for deck defaults and the delivery check.
-For a selected `.pptx` presentation view, build with the project's own route (including its reference deck and finishing scripts when configured) and load the `pptx` skill to inspect and validate the rendered file.
+For a selected `.pptx` presentation view, build with the project's own route (including its reference deck and finishing scripts when configured) and inspect and validate the rendered file as [slide-decks](../../references/visualize/slide-decks.md) describes, with whatever `.pptx` tooling the host has.
 
 Render each selected format from the same source revision and compare values,
 conditions, uncertainty, interpretation, limitations, citations, and figure

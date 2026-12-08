@@ -200,8 +200,15 @@ class SubmissionPreflightTests(unittest.TestCase):
                 encoding="utf-8",
             )
             res = self.run_cli(str(bundle), "--json")
-            # With a TeX tree the loaded packages are read and the check fails fast; without one it advises.
-            severity = "error" if shutil.which("kpsewhich") else "warning"
+            # Fail fast only when every loaded class and package is inspectable in the TeX tree; otherwise advise.
+            loaded = ("article.cls", "amsmath.sty", "amssymb.sty", "siunitx.sty", "booktabs.sty", "graphicx.sty",
+                      "hyperref.sty", "tikz.sty")
+            kpse = shutil.which("kpsewhich")
+            all_inspectable = bool(kpse) and all(
+                subprocess.run([kpse, name], capture_output=True, text=True, check=False).stdout.strip()
+                for name in loaded
+            )
+            severity = "error" if all_inspectable else "warning"
             self.assertEqual(int(severity == "error"), res.returncode, res.stdout + res.stderr)
             findings = [item for item in json.loads(res.stdout)["findings"] if item["code"] == "undefined_macro"]
             self.assertEqual({("\\ev", 14, severity), ("\\rv", 14, severity)},
@@ -268,17 +275,32 @@ class SubmissionPreflightTests(unittest.TestCase):
             findings = module._undefined_macro_findings([main], bundle, finder)
             self.assertEqual([("error", "\\rv", 5)], [(f.severity, f.message.split()[0], f.line) for f in findings])
 
-    def test_bibliography_freshness_against_configured_export(self) -> None:
+    def test_bibliography_freshness_reads_a_legacy_records_directory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp) / "project"
             latex = project / "docs/scientific/latex"
+            latex.mkdir(parents=True)
+            (latex / "main.tex").write_text("Body.\n", encoding="utf-8")
+            (latex / "references.bib").write_text("@article{a, title={Old}}\n", encoding="utf-8")
+            (project / "export.bib").write_text("@article{a, title={New}}\n", encoding="utf-8")
+            (project / "docs/scientific/CONTEXT.md").write_text("bibliography export: export.bib\n", encoding="utf-8")
+            res = self.run_cli(str(latex), "--json")
+            findings = json.loads(res.stdout)["findings"]
+            self.assertEqual(1, res.returncode)
+            self.assertEqual([("error", "bibliography_stale")], [(f["severity"], f["code"]) for f in findings])
+            self.assertIn("docs/scientific/latex/references.bib", " ".join(f["path"] or "" for f in findings))
+
+    def test_bibliography_freshness_against_configured_export(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "project"
+            latex = project / "docs/pse/latex"
             latex.mkdir(parents=True)
             (latex / "main.tex").write_text("Body.\n", encoding="utf-8")
             snapshot = latex / "references.bib"
             snapshot.write_text("@article{a, title={Old}}\n", encoding="utf-8")
             export = project / "export.bib"
             export.write_bytes(snapshot.read_bytes())
-            context = project / "docs/scientific/CONTEXT.md"
+            context = project / "docs/pse/CONTEXT.md"
             template = (ROOT / "plugin/assets/workflow/project/CONTEXT.md").read_text(encoding="utf-8")
 
             def check(*args: str) -> tuple[int, list[tuple[str, str]], str]:

@@ -14,13 +14,12 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflow"))
-from pse_hook_common import CONTEXT, nearest_context
+from pse_hook_common import context_root, find_records_dir, nearest_context
 
 
 DEFAULT_MAX_MB = 10.0
 
 SYNC_BIBLIOGRAPHY = Path(__file__).resolve().parents[1] / "sources/sync_bibliography.py"
-PROJECT_SNAPSHOT = Path("docs/scientific/latex/references.bib")
 BIB_EXPORT_DECLARATION = re.compile(
     r"(?im)^[ \t]*(?:[-*][ \t]+)?`?bibliography[ \t]+export[ \t]*:[ \t]*([^\r\n]*?)[ \t]*$"
 )
@@ -494,8 +493,10 @@ def _discover_entry_and_root(target: Path) -> tuple[Path, Path | None]:
 def _bibliography_findings(root_dir: Path, bib_source: Path | None) -> list[PreflightFinding]:
     """Compare the project (and bundle) bibliography snapshot with its configured Better BibTeX export."""
     context = nearest_context(root_dir, Path(root_dir.anchor))
-    project = context.parents[len(CONTEXT.parts) - 1] if context else None
-    base, snapshot = (project, PROJECT_SNAPSHOT) if project else (root_dir, Path("references.bib"))
+    project = context_root(context) if context else None
+    context_path = context.relative_to(project).as_posix() if context else ""
+    project_snapshot = find_records_dir(project) / "latex/references.bib" if project else None
+    base, snapshot = (project, project_snapshot) if project else (root_dir, Path("references.bib"))
     if bib_source is None:
         if context is None:
             return []
@@ -510,13 +511,13 @@ def _bibliography_findings(root_dir: Path, bib_source: Path | None) -> list[Pref
             return []
         if len(declared) > 1:
             return [PreflightFinding(
-                severity="warning", code="bibliography_export_unusable", path=CONTEXT.as_posix(), line=None,
+                severity="warning", code="bibliography_export_unusable", path=context_path, line=None,
                 message="several `bibliography export:` lines are declared; keep one (freshness not checked)")]
         try:
             bib_source = project / Path(declared[0]).expanduser()
         except RuntimeError as exc:
             return [PreflightFinding(
-                severity="warning", code="bibliography_export_unusable", path=CONTEXT.as_posix(), line=None,
+                severity="warning", code="bibliography_export_unusable", path=context_path, line=None,
                 message=f"freshness not checked: {exc}")]
 
     try:
@@ -528,7 +529,7 @@ def _bibliography_findings(root_dir: Path, bib_source: Path | None) -> list[Pref
 
     targets: list[tuple[Path, str]] = [(base / snapshot, snapshot.as_posix())]
     bundle_bib = root_dir / "references.bib"
-    if project is not None and bundle_bib.is_file() and bundle_bib.resolve() != (project / PROJECT_SNAPSHOT).resolve():
+    if project is not None and bundle_bib.is_file() and bundle_bib.resolve() != (project / project_snapshot).resolve():
         targets.append((bundle_bib, "references.bib"))
 
     findings: list[PreflightFinding] = []
@@ -793,7 +794,7 @@ def main(argv: list[str] | None = None) -> int:
         "--bib-source",
         type=Path,
         help="Better BibTeX export to check the snapshot against "
-             "(default: the `bibliography export:` line in docs/scientific/CONTEXT.md)",
+             "(default: the `bibliography export:` line in docs/pse/CONTEXT.md, or legacy docs/scientific/CONTEXT.md)",
     )
     parser.add_argument("--warnings-as-errors", action="store_true", help="Exit 1 on warnings too")
     parser.add_argument("--json", action="store_true", help="Emit structured JSON report")

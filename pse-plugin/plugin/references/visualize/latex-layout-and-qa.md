@@ -14,7 +14,7 @@ Follow a publisher or university venue template wherever it specifies class, fon
 | Quantities and units | `siunitx` | One notation for values, units, uncertainty, ranges, and aligned numeric columns. No manual unit typography. |
 | Chemical formulas | `mhchem` (`\ce{}`) | Use `chemmacros` only when its wider chemistry model is required; keep one syntax. |
 | Tables | `booktabs`, `siunitx`, `threeparttable` | Add `longtable`, `pdflscape`, or `tabularray` only when required; never mix competing table stacks. |
-| Citations | Venue BibTeX snapshot; otherwise `csquotes` + `biblatex` with Biber | Keep the committed snapshot at `docs/scientific/latex/references.bib` ([bibliography snapshot](../sources/bibliography.md)). |
+| Citations | Venue BibTeX snapshot; otherwise `csquotes` + `biblatex` with Biber | Keep the committed snapshot at `docs/pse/latex/references.bib` ([bibliography snapshot](../sources/bibliography.md)). |
 | Cross-references | `xurl`, then `hyperref`, `bookmark`, `cleveref` | Load in that order near the end of the preamble unless class-owned. |
 | Figures and floats | `graphicx`, `xcolor`, `placeins` (`\FloatBarrier`) | Use `\FloatBarrier` at semantic boundaries instead of forcing `[H]`. |
 | Process flowsheets | `pse:flowsheet` (Typst + CeTZ `process-symbols`) | Compile to vector PDF and embed via `graphicx`. Do not start new process flowsheets in `chemplants` or `chempid`. |
@@ -60,7 +60,7 @@ For T1 venue classes under any engine, set Latin Modern sans and typewriter imme
 
 ### Toolchain preflight and package lookup
 
-TinyTeX with LuaLaTeX is the default profile; existing pdfLaTeX/XeLaTeX projects keep their configured engine. Verify TinyTeX with `scripts/visualize/check-latex-toolchain.sh` (install via `quarto install tinytex --update-path` if authorized). Check exact installed packages and manuals with `kpsewhich <file.sty>`, `tlmgr info <package>`, or `texdoc --list <package>`, and reproduce uncertain syntax in a minimal document rather than guessing options. Fallback build for an isolated LuaLaTeX source:
+TinyTeX with LuaLaTeX is the default profile; existing pdfLaTeX/XeLaTeX projects keep their configured engine. Verify the house TeX toolchain with `python3 scripts/workflow/check_readiness.py --latex-toolchain` (install TinyTeX via `quarto install tinytex --update-path` if authorized). Check exact installed packages and manuals with `kpsewhich <file.sty>`, `tlmgr info <package>`, or `texdoc --list <package>`, and reproduce uncertain syntax in a minimal document rather than guessing options. Fallback build for an isolated LuaLaTeX source:
 
 ```bash
 latexmk -lualatex -interaction=nonstopmode -halt-on-error main.tex
