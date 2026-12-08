@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 import tomllib
 
-from pse_hook_common import CONTEXT, glossary_paths, has_source, markdown_tables, read_glossaries, split_scope
+from pse_hook_common import find_records_dir, glossary_paths, has_source, markdown_tables, read_glossaries, split_scope
 
 from manuscript_text import (
     BACK_MATTER, DECLARATION, INCLUDE, RUN_IN_BACK_MATTER, SECTION, TABULAR,
@@ -255,7 +255,7 @@ def violations(paths: list[Path], *, rules: list[dict] | None = None,
                advisories: list[Finding] | None = None) -> list[str]:
     root = root or Path.cwd()
     entries = read_glossaries(root)
-    scientific_context = root / CONTEXT
+    scientific_context = root / find_records_dir(root) / "CONTEXT.md"
     rules = glossary_rules(entries) + project_rules(scientific_context) + (rules or [])
     banned = banned_rules()
     global_rules = [rule for rule in banned if not rule["advisory"]] + [
@@ -530,7 +530,7 @@ class EditorialStyle:
 
     def __init__(self, root, notices):
         self.root = root
-        self.path = root / "docs/scientific/writing/STYLE.md"
+        self.path = root / find_records_dir(root) / "writing/STYLE.md"
         self.notices = notices
         self.sections = [((), [])]
         if self.path.is_file():

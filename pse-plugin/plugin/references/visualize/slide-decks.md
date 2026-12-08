@@ -3,11 +3,12 @@
 Use these defaults for Beamer, Quarto presentations, PowerPoint, one-slide
 posters, and graphical abstracts. Follow
 the deck section of the project's `STYLE.md` first, then this reference, then
-generic design advice in the `pptx` skill. The project theme sets type sizes.
-Use generic PowerPoint palette, dark and light slide contrast, visual motif,
-and guidance about avoiding title rules and color bars only when neither a
-project theme nor a brand template exists. The `pptx` skill owns PowerPoint
-file validation, font substitutions, generators, and image conversion.
+any generic presentation guidance the host provides. The project theme sets
+type sizes. Use generic PowerPoint palette, dark and light slide contrast,
+visual motif, and guidance about avoiding title rules and color bars only when
+neither a project theme nor a brand template exists. PowerPoint file
+validation, font substitutions, and generators belong to whatever `.pptx`
+tooling the host has installed; PSE requires none.
 
 Use an existing project Beamer theme. Otherwise copy the [16:9 Moloch starter](../../assets/visualize/project/beamer/deck-header.tex) once into the project and maintain that copy.
 
@@ -149,8 +150,9 @@ and fonts. Apply the following checks to every delivery format.
 1. **Render the delivered file to one image per slide.** For Beamer and Quarto
    PDFs, run [latex_visual_qa.py](../../scripts/visualize/latex_visual_qa.py) with `--profile beamer` to
    produce color and grayscale images and the overlap report. For PowerPoint,
-   follow the `pptx` skill's **Converting to Images** procedure on the delivered
-   file and make grayscale copies. For Quarto revealjs, export to PDF first
+   convert the delivered file to PDF (for example
+   `soffice --headless --convert-to pdf deck.pptx`), run the same script on that
+   PDF, and make grayscale copies. For Quarto revealjs, export to PDF first
    and check that it represents the delivered slides. This route is unverified.
 2. **Inspect every slide at full size in color and grayscale.** Prefer a
    reader who did not write the slide. Use the contact sheet only for flow and

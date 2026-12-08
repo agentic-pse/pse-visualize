@@ -156,7 +156,7 @@ Body text.
         }
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
-            style = project / "docs/scientific/figures/pse.mplstyle"
+            style = project / "docs/pse/figures/pse.mplstyle"
             style.parent.mkdir(parents=True)
             shutil.copyfile(source, style)
             with warnings.catch_warnings(record=True) as caught, self.assertNoLogs("matplotlib", level="WARNING"):
