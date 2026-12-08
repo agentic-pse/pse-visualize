@@ -203,3 +203,23 @@ Remove temporary diagnostic switches before release:
 ## Completion criterion
 
 Manuscript and deck releases pass [release build verification](rendering-guide.md#release-build-verification). Automated visual QA records completed text, vector, and raster checks with no errors; every page has been inspected at full size in color and grayscale; the recorded disposition is not `unreviewed`; and no unintended overlap, clipping, ambiguous connector, blank plot, unreadable label, or unsupported scientific implication remains.
+
+## ETD and PDF accessibility (optional)
+
+Apply when a university electronic thesis or dissertation (ETD) office, funder,
+or publisher requires an accessible PDF, because an untagged PDF or an image
+without a text alternative is unreadable to a screen reader and is returned
+for revision.
+
+- **Tagged PDF:** enable the LaTeX kernel's tagging with `\DocumentMetadata`
+  before `\documentclass`, using the keys the installed LaTeX release documents
+  for the required standard; set the document title and language; and confirm
+  tags with the office's checker or `pdfinfo` reporting `Tagged: yes`.
+- **Figure alternative text:** give every informative figure a short text
+  alternative stating what it shows (the `alt` key of `\includegraphics` under
+  tagging), and mark purely decorative graphics as artifacts.
+- **Contrast:** keep text and essential graphical marks at a contrast ratio of
+  at least 4.5:1 against their background (3:1 for large text); the
+  automated grayscale check uses 3:1, so confirm 4.5:1 separately.
+- **Reading order and links:** check that headings, captions, and table header
+  rows follow the logical order and that link text names its destination.

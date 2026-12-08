@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 
 
@@ -51,6 +53,229 @@ BLIND_ACK_RE = re.compile(
     re.IGNORECASE,
 )
 ANONYMOUS_RE = re.compile(r"^\s*(?:anonymous(?:\s+authors?)?|blinded|redacted|omitted)?\s*$", re.IGNORECASE)
+
+
+# Undefined-macro check. A macro counts as defined when the bundle, the loaded class or packages
+# (read through kpsewhich, following their own loads), or the TeX primitives below define it.
+MACRO_USE_RE = re.compile(r"\\([A-Za-z]+)")
+DEFINITION_RE = re.compile(
+    r"\\(?:[egx]?def|let|global\s*\\let|futurelet\s*\\[A-Za-z]+|(?:re)?newcommand|providecommand|newrobustcmd"
+    r"|renewrobustcmd|providerobustcmd|DeclareRobustCommand|(?:New|Renew|Provide|Declare)(?:Expandable)?DocumentCommand"
+    r"|DeclareUrlCommand|newtcbox|NewCommandCopy|RenewCommandCopy|DeclareCommandCopy|DeclareMathOperator|DeclarePairedDelimiter(?:X|XPP)?"
+    r"|DeclareMath(?:Symbol|Accent|Delimiter|Radical|Alphabet)|DeclareSymbolFontAlphabet|DeclareText(?:Symbol|Command"
+    r"|CommandDefault|Accent|Composite|FontCommand|SymbolDefault)|DeclareOldFontCommand|DeclareFontEncoding"
+    r"|DeclareSIUnit|DeclareSIPrefix|DeclareSIQualifier|newif|newlength|newcount|newdimen|newskip|newmuskip|newtoks"
+    r"|newbox|newsavebox|newread|newwrite|newlanguage|newfam|newinsert|chardef|mathchardef|countdef|dimendef|skipdef"
+    r"|toksdef|font|UnicodeMathSymbol\s*\{[^{}]*\}|cs_(?:new|g?set)(?:_protected)?(?:_nopar)?(?:_eq)?:[Nc]\w*"
+    r")\*?\s*(?:<>)?\s*\{?\s*\\([A-Za-z]+)"
+)
+NAMED_DEFINITION_RE = re.compile(
+    r"\\(?:@namedef|(?:re)?newenvironment\*?|(?:New|Renew|Provide|Declare)DocumentEnvironment|newtheorem\*?"
+    r"|newcounter)\s*\{([A-Za-z]+)\}|\\csname\s*([A-Za-z]+)\s*\\endcsname")
+PACKAGE_LOAD_RE = re.compile(
+    r"\\(?:usepackage|RequirePackage|RequirePackageWithOptions|documentclass|LoadClass|LoadClassWithOptions"
+    r"|usetheme|usecolortheme|usefonttheme|useinnertheme|useoutertheme)\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}"
+    r"|\\input\s*\{?\s*([\w./-]+\.(?:tex|ltx|def|cfg|sty|code\.tex))")
+LOAD_SUFFIX = {"documentclass": ".cls", "LoadClass": ".cls", "LoadClassWithOptions": ".cls",
+               "usetheme": ".sty", "usecolortheme": ".sty", "usefonttheme": ".sty",
+               "useinnertheme": ".sty", "useoutertheme": ".sty"}
+THEME_PREFIX = {"usetheme": "beamertheme", "usecolortheme": "beamercolortheme", "usefonttheme": "beamerfonttheme",
+                "useinnertheme": "beamerinnertheme", "useoutertheme": "beameroutertheme"}
+# Drawing, code, and unit arguments hold macros that exist only inside them.
+LOCAL_MACRO_REGION_RE = re.compile(
+    r"(?s)\\begin\{(tikzpicture|pgfpicture|axis|semilogxaxis|semilogyaxis|loglogaxis|polaraxis|groupplot"
+    r"|verbatim\*?|lstlisting|minted|comment|filecontents\*?|circuitikz|forest)\}.*?\\end\{\1\}"
+    r"|\\verb\*?(.).*?\2|\\tikz\b[^;]*;"
+    r"|\\(?:si|SI|unit|qty|SIrange|qtyrange|SIlist|qtylist|SIproduct|qtyproduct|tikzset|pgfplotsset|pgfkeys"
+    r"|url|href|ce)\s*(?:\[[^\]]*\])?\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}(?:\s*\{(?:[^{}]|\{[^{}]*\})*\})?"
+)
+# TeX82 and e-TeX primitives and common pdfTeX, LuaTeX, and XeTeX ones: no package file defines them.
+PRIMITIVES = set("""
+accent adjdemerits advance afterassignment aftergroup atop atopwithdelims badness baselineskip batchmode begingroup
+belowdisplayshortskip belowdisplayskip binoppenalty botmark box boxmaxdepth brokenpenalty catcode char chardef
+cleaders closein closeout clubpenalty copy count countdef cr crcr csname day deadcycles def defaulthyphenchar
+defaultskewchar delcode delimiter delimiterfactor delimitershortfall dimen dimendef discretionary displayindent
+displaylimits displaystyle displaywidowpenalty displaywidth divide doublehyphendemerits dp dump edef else
+emergencystretch end endcsname endgroup endinput endlinechar eqno errhelp errmessage errorcontextlines
+errorstopmode escapechar everycr everydisplay everyhbox everyjob everymath everypar everyvbox exhyphenpenalty
+expandafter fam fi finalhyphendemerits firstmark floatingpenalty font fontdimen fontname futurelet gdef global
+globaldefs halign hangafter hangindent hbadness hbox hfil hfill hfilneg hfuzz hoffset holdinginserts hrule hsize
+hskip hss ht hyphenation hyphenchar hyphenpenalty if ifcase ifcat ifdim ifeof iffalse ifhbox ifhmode ifinner
+ifmmode ifnum ifodd iftrue ifvbox ifvmode ifvoid ifx ignorespaces immediate indent input inputlineno insert
+insertpenalties interlinepenalty jobname kern language lastbox lastkern lastpenalty lastskip lccode leaders left
+lefthyphenmin leftskip leqno let limits linepenalty lineskip lineskiplimit long looseness lower lowercase mag mark
+mathaccent mathbin mathchar mathchardef mathchoice mathclose mathcode mathinner mathop mathopen mathord mathpunct
+mathrel mathsurround maxdeadcycles maxdepth meaning medmuskip message mkern month moveleft moveright mskip multiply
+muskip muskipdef newlinechar noalign noboundary noexpand noindent nolimits nonscript nonstopmode nulldelimiterspace
+nullfont number omit openin openout or outer output outputpenalty over overfullrule overline overwithdelims
+pagedepth pagefilllstretch pagefillstretch pagefilstretch pagegoal pageshrink pagestretch pagetotal par parfillskip
+parindent parshape parskip patterns pausing penalty postdisplaypenalty predisplaypenalty predisplaysize
+pretolerance prevdepth prevgraf radical raise read relax relpenalty right righthyphenmin rightskip romannumeral
+scriptfont scriptscriptfont scriptscriptstyle scriptspace scriptstyle scrollmode setbox setlanguage sfcode shipout
+show showbox showboxbreadth showboxdepth showlists showthe skewchar skip skipdef spacefactor spaceskip span special
+splitbotmark splitfirstmark splitmaxdepth splittopskip string tabskip textfont textstyle the thickmuskip
+thinmuskip time toks toksdef tolerance topmark topskip tracingcommands tracinglostchars tracingmacros
+tracingonline tracingoutput tracingpages tracingparagraphs tracingrestores tracingstats uccode uchyph underline
+unhbox unhcopy unkern unpenalty unskip unvbox unvcopy uppercase vadjust valign vbadness vbox vcenter vfil vfill
+vfilneg vfuzz voffset vrule vsize vskip vsplit vss vtop wd widowpenalty write xdef xleaders xspaceskip year
+beginL beginR botmarks clubpenalties currentgrouplevel currentgrouptype currentifbranch currentiflevel
+currentiftype detokenize dimexpr displaywidowpenalties endL endR eTeXrevision eTeXversion everyeof firstmarks
+fontchardp fontcharht fontcharic fontcharwd glueexpr glueshrink glueshrinkorder gluestretch gluestretchorder
+gluetomu ifcsname ifdefined iffontchar interactionmode interlinepenalties lastlinefit lastnodetype marks middle
+muexpr mutoglue numexpr pagediscards parshapedimen parshapeindent parshapelength predisplaydirection protected
+readline savinghyphcodes savingvdiscards scantokens showgroups showifs showtokens splitbotmarks splitdiscards
+splitfirstmarks TeXXeTstate topmarks tracingassigns tracinggroups tracingifs tracingnesting tracingscantokens
+unexpanded unless widowpenalties expanded shellescape strcmp pdfoutput pdfstrcmp pdfliteral pdfpageheight
+pdfpagewidth pdfcompresslevel pdfminorversion pdfinfo pdfcatalog pdfstartlink pdfendlink pdfdest pdfximage
+pdfrefximage pdfsavepos pdflastxpos pdflastypos pdfelapsedtime pdfresettimer pdfshellescape pdfuniformdeviate
+pdfrandomseed pdfmdfivesum pdffilemoddate pdffilesize pdfescapestring pdfescapename directlua latelua
+luaescapestring luatexversion luatexrevision pdfvariable pdfextension pdffeedback Uchar Umathchardef Umathcode
+Udelimiter Uradical Uroot Umathaccent XeTeXversion
+""".split())
+# Kernel and common package macros, for scans without a TeX installation.
+CORE_MACROS = set("""
+documentclass usepackage begin end item section subsection subsubsection paragraph subparagraph chapter part
+caption label ref pageref eqref cite citep citet citeauthor citeyear nocite bibliography bibliographystyle
+addbibresource printbibliography footnote footnotemark footnotetext emph textbf textit texttt textrm textsf
+textsc textup textsl textnormal textsuperscript textsubscript underline mbox makebox fbox framebox parbox raisebox
+rule centering raggedright raggedleft newline linebreak pagebreak newpage clearpage cleardoublepage nobreak
+allowbreak noindent vspace hspace smallskip medskip bigskip quad qquad enspace enskip thinspace negthinspace
+ldots dots cdots vdots ddots today maketitle title author date thanks and tableofcontents listoffigures
+listoftables appendix input include includeonly includegraphics graphicspath tiny scriptsize footnotesize small
+normalsize large Large LARGE huge Huge bfseries itshape mdseries rmfamily sffamily ttfamily upshape slshape
+scshape normalfont em selectfont fontsize setlength addtolength settowidth settoheight settodepth newcommand
+renewcommand providecommand newenvironment renewenvironment newcounter setcounter addtocounter stepcounter
+refstepcounter value arabic roman Roman alph Alph fnsymbol thepage thesection thefigure thetable theequation
+textwidth linewidth textheight columnwidth paperwidth paperheight hline cline multicolumn tabularnewline
+arraystretch tabcolsep arraycolsep extracolsep frac sqrt sum prod int oint lim limsup liminf sup inf max min
+exp log ln sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh coth det dim gcd hom ker Pr arg deg
+mathrm mathbf mathit mathsf mathtt mathcal mathnormal boldmath unboldmath ensuremath text operatorname
+alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi pi varpi rho
+varrho sigma varsigma tau upsilon phi varphi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi
+Omega pm mp times div cdot ast star circ bullet cap cup vee wedge setminus oplus otimes leq le geq ge neq ne
+equiv approx sim simeq cong propto ll gg subset supset subseteq supseteq in ni notin mid parallel perp
+leftarrow rightarrow Leftarrow Rightarrow leftrightarrow Leftrightarrow to mapsto longrightarrow uparrow
+downarrow infty partial nabla forall exists emptyset prime hbar ell Re Im aleph angle triangle neg lnot
+langle rangle lfloor rfloor lceil rceil lbrace rbrace vert Vert backslash big Big bigg Bigg bigl bigr Bigl
+Bigr hat bar vec dot ddot tilde widehat widetilde overline underbrace overbrace overrightarrow stackrel
+substack binom dbinom tbinom dfrac tfrac boxed tag notag nonumber intertext xrightarrow xleftarrow mathbb
+mathfrak varnothing leqslant geqslant lesssim gtrsim therefore because square checkmark
+SI si num qty unit ang numrange qtyrange tablenum sisetup DeclareSIUnit toprule midrule bottomrule cmidrule
+addlinespace specialrule href url hyperref hypersetup autoref nameref phantomsection texorpdfstring nolinkurl
+hyperlink hypertarget color textcolor colorbox fcolorbox definecolor colorlet pagecolor cref Cref crefname
+tikz usetikzlibrary pgfplotsset usepgfplotslibrary ce frametitle framesubtitle pause only uncover visible
+invisible alt onslide alert structure usetheme usecolortheme usefonttheme useinnertheme useoutertheme
+setbeamercolor setbeamerfont setbeamertemplate titlepage institute logo titlegraphic column againframe note
+newrobustcmd DeclareRobustCommand NewDocumentCommand RenewDocumentCommand ProvideDocumentCommand
+DeclareDocumentCommand NewDocumentEnvironment RenewDocumentEnvironment DeclareMathOperator newtheorem theoremstyle
+newlength newsavebox savebox usebox sbox newif AtBeginDocument AtEndDocument makeatletter makeatother protect
+RequirePackage PassOptionsToPackage PassOptionsToClass DocumentMetadata ProvidesPackage NeedsTeXFormat
+ss ae AE oe OE o O aa AA l L i j S P dag ddag copyright pounds textbackslash textasciitilde textendash textemdash
+textquotedblleft textquotedblright textregistered texttrademark textdegree textbullet slash LaTeX TeX LaTeXe
+phantom vphantom hphantom smash mathstrut strut null leavevmode qedhere enquote nobreakspace space
+geometry pagestyle thispagestyle rm bf it tt sf sc empty nointerlineskip arraybackslash path urlstyle
+PackageError PackageWarning ClassError ClassWarning
+""".split())
+
+def _find_tex_files(names: list[str]) -> dict[str, Path]:
+    """Resolve TeX input files with one kpsewhich call; missing names are absent from the result."""
+    kpsewhich = shutil.which("kpsewhich")
+    if not kpsewhich or not names:
+        return {}
+    try:
+        result = subprocess.run([kpsewhich, *names], capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    found = {Path(line.strip()).name: Path(line.strip()) for line in result.stdout.splitlines() if line.strip()}
+    return {name: found[name] for name in names if name in found}
+
+
+def _definitions(text: str) -> set[str]:
+    names = {match.group(1) for match in DEFINITION_RE.finditer(text)}
+    for match in NAMED_DEFINITION_RE.finditer(text):
+        name = match.group(1) or match.group(2)
+        names |= {name, f"end{name}", f"the{name}"}
+    names |= {f"{name[2:]}{state}" for name in list(names) if name.startswith("if") for state in ("true", "false")}
+    return names
+
+
+def _loads(text: str, inputs: bool = False) -> list[str]:
+    """Class, package, and theme files a source loads; package files also follow their own inputs."""
+    files = []
+    for match in PACKAGE_LOAD_RE.finditer(text):
+        if match.group(2):
+            if inputs:
+                files.append(match.group(2))
+            continue
+        command = re.match(r"\\(\w+)", match.group(0)).group(1)
+        for name in match.group(1).split(","):
+            name = name.strip()
+            if name:
+                files.append(THEME_PREFIX.get(command, "") + name + LOAD_SUFFIX.get(command, ".sty"))
+    return files
+
+
+def _package_definitions(requested: list[str], find_files) -> tuple[set[str], list[str]]:
+    """Harvest definitions from the kernel and loaded files, breadth first; return names and unread packages."""
+    defined: set[str] = set()
+    unread = []
+    seen: set[str] = set()
+    level = ["latex.ltx", *requested]
+    # shortcut: at most 600 files and regex harvesting; a macro made by a computed \csname loop needs a real build.
+    while level and len(seen) < 600:
+        level = [name for name in dict.fromkeys(level) if name not in seen]
+        seen.update(level)
+        found = find_files(level)
+        following = []
+        for name in level:
+            path = found.get(name)
+            if path is None:
+                if name in requested:
+                    unread.append(name)
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            defined |= _definitions(text)
+            following += _loads(text, inputs=True)
+        level = following
+    return defined, unread
+
+
+def _undefined_macro_findings(tex_files: list[Path], root_dir: Path, find_files=_find_tex_files) -> list["PreflightFinding"]:
+    sources = {}
+    for path in tex_files:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        sources[path] = "\n".join(_strip_tex_comment(line) for line in lines)
+    # A fragment without a document class has unknown packages; only a complete document can be judged.
+    if not any(re.search(r"\\documentclass\b", text) for text in sources.values()):
+        return []
+    local = [path for path in root_dir.rglob("*") if path.suffix.lower() in {".sty", ".cls", ".def"}]
+    defined = PRIMITIVES | set().union(*(_definitions(text) for text in sources.values()))
+    local_names = {path.name for path in local}
+    for path in local:
+        defined |= _definitions(path.read_text(encoding="utf-8", errors="replace"))
+    requested = [name for text in sources.values() for name in _loads(text) if name not in local_names]
+    harvested, unread = _package_definitions(requested, find_files)
+    defined |= CORE_MACROS | harvested
+    unread = list(dict.fromkeys(unread))
+    # Without a readable TeX tree the core list is a sample, so its findings are advisory.
+    caveat = ("no TeX installation was read" if not harvested
+              else f"not inspected: {', '.join(unread)}" if unread else "")
+    findings, reported = [], set()
+    for path, text in sources.items():
+        visible = LOCAL_MACRO_REGION_RE.sub(lambda match: re.sub(r"[^\n]", " ", match.group(0)), text)
+        for match in MACRO_USE_RE.finditer(visible):
+            name = match.group(1)
+            if name in defined or name in reported:
+                continue
+            reported.add(name)
+            message = f"\\{name} is used but defined neither in the submission nor in a loaded class or package"
+            if caveat:
+                message += f" ({caveat}; confirm with a full build)"
+            findings.append(PreflightFinding(
+                severity="warning" if caveat else "error", code="undefined_macro",
+                path=path.relative_to(root_dir).as_posix(), line=visible.count("\n", 0, match.start()) + 1,
+                message=message))
+    return findings
 
 
 @dataclass(frozen=True)
@@ -392,6 +617,9 @@ def audit_submission(
 
         if double_blind:
             findings.extend(_scan_blind_commands("\n".join(stripped_lines), rel_tex))
+
+    # 5. Macros used but defined nowhere fail the build late; report them before upload.
+    findings.extend(_undefined_macro_findings(tex_files, root_dir))
 
     # 5. Missing .bbl when bibliography commands are present
     if uses_bibliography:

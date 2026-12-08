@@ -41,6 +41,22 @@ FITTING_AFTER = re.compile(
     r"|targets?|weights?|residuals?|figures?|campaigns?|stud(?:y|ies)|designs?|coordinates?|data"
     r"|observations?|based|against|onto)\b", re.I)
 SOFTWARE_AFTER = re.compile(r"[\s-]+(?:tests?|suites?|checks?)\b", re.I)
+# A sentence that names fitted data or quantities, and no software object, uses the fitting sense.
+FITTING_SENTENCE = re.compile(
+    r"\b(?:parameters?|coefficients?|constants?|data|fit(?:s|ted|ting)?|residuals?|least[- ]squares|measurements?"
+    r"|observations?|experiments?|experimental|isotherms?|correlations?|R\s*\^?\s*2|R²)\b", re.I)
+SOFTWARE_SENTENCE = re.compile(
+    r"\b(?:tests?|suites?|checks?|CI|commits?|refactor\w*|bugs?|builds?|releases?|code|software|versions?)\b", re.I)
+# A process route is a domain object, not a returned route.
+PROCESS_ROUTE = re.compile(
+    r"\b(?:process|synthesis|synthetic|reaction|production|separation|manufacturing|catalytic|purification"
+    r"|recovery|recycle|conversion|processing|chemical|biochemical|electrochemical|thermochemical|\w+-based)[\s-]+$",
+    re.I)
+# Robustness to a named perturbation states its failure case; robust control and estimation are domain terms.
+ROBUST_SCOPED = re.compile(
+    r"[\s-]+(?:to|against|under|with\s+respect\s+to)\b"
+    r"|[\s-]+(?:optimi[sz]ation|control(?:lers?|s)?|MPC|estimat(?:ion|ors?)|statistics|regression|stability"
+    r"|design|analysis|margins?)\b", re.I)
 DIAGNOSTIC_BEFORE = re.compile(
     r"\b(?:solver|termination|convergence|exit|return|optimization|optimisation|integration|iteration|diagnostic|numerical|primal|dual)[\s-]+$",
     re.I,
@@ -303,6 +319,8 @@ def violations(paths: list[Path], *, rules: list[dict] | None = None,
                             continue
                         if term in {"flag", "status"} and DIAGNOSTIC_BEFORE.search(line[:match.start()]):
                             continue
+                        if term == "route" and PROCESS_ROUTE.search(line[:match.start()]):
+                            continue
                     if term == "context" and re.search(r"(?:scientific|repository|task)\s+$", line[:match.start()], re.I):
                         continue
                     if term == "pipeline" and re.search(r"data\s+$", line[:match.start()], re.I):
@@ -314,6 +332,12 @@ def violations(paths: list[Path], *, rules: list[dict] | None = None,
                             FITTING_BEFORE.search(before) or FITTING_AFTER.match(after)
                         ):
                             continue
+                        sentence = (SENTENCE_END.split(before)[-1] + match[0]
+                                    + SENTENCE_END.split(after, maxsplit=1)[0])
+                        if FITTING_SENTENCE.search(sentence) and not SOFTWARE_SENTENCE.search(sentence):
+                            continue
+                    if term.startswith("robust") and ROBUST_SCOPED.match(tail):
+                        continue
                     failures.append(f"{path}:{number}: avoid {term!r} → {rule['Prefer']} ({rule['source']}): {original_lines[number - 1]}")
         if advisories is not None:
             advisories.extend(writing_tells(path, writing_lines, writing_rules, exceptions, changed))
