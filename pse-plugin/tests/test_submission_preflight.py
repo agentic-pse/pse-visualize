@@ -268,6 +268,70 @@ class SubmissionPreflightTests(unittest.TestCase):
             findings = module._undefined_macro_findings([main], bundle, finder)
             self.assertEqual([("error", "\\rv", 5)], [(f.severity, f.message.split()[0], f.line) for f in findings])
 
+    def test_bibliography_freshness_against_configured_export(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "project"
+            latex = project / "docs/scientific/latex"
+            latex.mkdir(parents=True)
+            (latex / "main.tex").write_text("Body.\n", encoding="utf-8")
+            snapshot = latex / "references.bib"
+            snapshot.write_text("@article{a, title={Old}}\n", encoding="utf-8")
+            export = project / "export.bib"
+            export.write_bytes(snapshot.read_bytes())
+            context = project / "docs/scientific/CONTEXT.md"
+            template = (ROOT / "plugin/assets/workflow/project/CONTEXT.md").read_text(encoding="utf-8")
+
+            def check(*args: str) -> tuple[int, list[tuple[str, str]], str]:
+                res = self.run_cli(str(latex), "--json", *args)
+                findings = json.loads(res.stdout)["findings"]
+                return (res.returncode, [(item["severity"], item["code"]) for item in findings],
+                        " ".join(item["message"] for item in findings))
+
+            # The unfilled Setup template configures nothing, even with a differing export on disk.
+            context.write_text(template, encoding="utf-8")
+            export.write_text("@article{a, title={New}}\n", encoding="utf-8")
+            self.assertEqual((0, []), check()[:2])
+
+            stale = [("error", "bibliography_stale")]
+            code, found, message = check("--bib-source", str(export))
+            self.assertEqual((1, stale), (code, found))
+            self.assertIn("sync_bibliography.py", message)
+            self.assertIn(str(snapshot.resolve()), message)
+
+            context.write_text(template + "\nbibliography export: export.bib\n", encoding="utf-8")
+            self.assertEqual((1, stale), check()[:2])
+
+            for wrapped in ("`bibliography export: export.bib`", "- `bibliography export: export.bib`"):
+                context.write_text(template + f"\n{wrapped}\n", encoding="utf-8")
+                self.assertEqual((1, stale), check()[:2], wrapped)
+
+            export.write_bytes(snapshot.read_bytes())
+            self.assertEqual((0, []), check()[:2])
+            self.assertEqual((0, []), check("--bib-source", str(export))[:2])
+
+            # A distinct stale references.bib copied into a submission folder inside the project is also flagged.
+            submission = project / "submission"
+            submission.mkdir()
+            (submission / "main.tex").write_text("Body.\n", encoding="utf-8")
+            (submission / "references.bib").write_text("@article{a, title={StaleCopy}}\n", encoding="utf-8")
+            sub_res = self.run_cli(str(submission), "--json")
+            sub_findings = json.loads(sub_res.stdout)["findings"]
+            self.assertEqual(1, sub_res.returncode)
+            self.assertEqual(
+                [("error", "bibliography_stale", "references.bib")],
+                [(f["severity"], f["code"], f["path"]) for f in sub_findings],
+            )
+
+            context.write_text(template + "\n- Bibliography export: `gone.bib`\n", encoding="utf-8")
+            code, found, message = check()
+            self.assertEqual((0, [("warning", "bibliography_export_unusable")]), (code, found))
+            self.assertIn("Better BibTeX export does not exist", message)
+            self.assertIn("gone.bib", message)
+
+            context.write_text(template + "\nbibliography export: ~nosuchuser_zz/export.bib\n", encoding="utf-8")
+            code, found, _ = check()
+            self.assertEqual((0, [("warning", "bibliography_export_unusable")]), (code, found))
+
     def test_missing_target_returns_exit_code_2(self) -> None:
         res = self.run_cli("/nonexistent/submission/dir")
         self.assertEqual(2, res.returncode)
