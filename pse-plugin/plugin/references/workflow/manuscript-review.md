@@ -84,6 +84,12 @@ Check applicable standing editorial decisions in ordinary revisions against the 
 
 When a project keeps a story checker, pin the role of the opening sentence, the order of the points, and the subject of the final paragraph. Exact phrases can change while those relationships hold. Verify that the checker fails when a revision breaks the intended story.
 
+## Journal-idiom calibration
+
+**Calibrate to the journal's accepted papers** (optional): before drafting titles or section structure, or before a referee-style review, inspect 5–10 recent accepted papers from the target journal, preferring the same paper type. Note title form, section order, length, the display and supplement split, and how claims and limitations are worded, and use them as the scale for tone, length, and conventions. Drafting and reviewing without that scale measures the paper against an imagined ideal, which feeds cynical, perpetual **Revise** loops.
+
+Published practice calibrates form and does not excuse a [material finding](#materiality-of-manuscript-findings); the venue package and the [evidence guard](scientific-writing.md#evidence-guard) still govern. Work from the papers themselves, not from memory, and say when they could not be read. They can serve as the measured model papers of a [structure review](#manuscript-structure-review).
+
 ## Manuscript structure review
 
 For a new manuscript, rejected draft, or new target journal, review the structure before writing. The [story-spine read](#story-spine-read) routes other revisions.
@@ -127,7 +133,7 @@ Reviewers report each mismatch with its location and consequence within their as
 
 ## Internal referee rounds
 
-Grade a readability-and-proportion row in the referee brief against the measured model papers, with a word or page budget when length is at issue. In the writer brief, name the contribution and the points needing a single home under [Fixing a review finding](scientific-writing.md#fixing-a-review-finding). Each request adding material names its destination; the lead triages requests by what the argument needs and reports main-text word count or display count changes when length or display count is at issue. After a second round, the lead checks the [subtraction and emphasis](#subtraction-and-emphasis-pass) triggers before briefing another.
+Grade a readability-and-proportion row in the referee brief against the measured model papers (see [journal-idiom calibration](#journal-idiom-calibration)), with a word or page budget when length is at issue. In the writer brief, name the contribution and the points needing a single home under [Fixing a review finding](scientific-writing.md#fixing-a-review-finding). Each request adding material names its destination; the lead triages requests by what the argument needs and reports main-text word count or display count changes when length or display count is at issue. After a second round, the lead checks the [subtraction and emphasis](#subtraction-and-emphasis-pass) triggers before briefing another.
 
 ### Materiality of manuscript findings
 

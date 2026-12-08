@@ -29,7 +29,9 @@ and the applicable standing editorial decisions.
 For manuscripts, follow [structure review](../../references/workflow/manuscript-review.md#manuscript-structure-review)
 and use the [story-spine triggers](../../references/workflow/manuscript-review.md#story-spine-read)
 to select reviews for revisions, including the [subtraction and emphasis pass](../../references/workflow/manuscript-review.md#subtraction-and-emphasis-pass)
-after several rounds. Before substantive manuscript work, run the
+after several rounds. Optionally, before drafting titles or section structure or running a referee-style review, apply
+[journal-idiom calibration](../../references/workflow/manuscript-review.md#journal-idiom-calibration).
+Before substantive manuscript work, run the
 [framing and currency check](../../references/workflow/manuscript-review.md#framing-and-currency-check) and report its warnings.
 For an internal referee round, use the [brief, triage, and reporting procedure](../../references/workflow/manuscript-review.md#internal-referee-rounds).
 For a reply to journal referees or a cover letter, follow [referee responses](../../references/workflow/referee-responses.md).
