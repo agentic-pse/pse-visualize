@@ -44,7 +44,8 @@ the walkthrough.
   the notebook opens with setup the reader needs to understand.
 
 - **Clear process diagram.** Place the spotlight process flow diagram (PFD)
-  flush left without an image title that repeats the heading.
+  flush left without an image title that repeats the heading, so it aligns with
+  the prose it introduces instead of echoing the section title.
 
 - **Clean rendered output.** Check mathematics in the viewers readers will use,
   following the [Quarto math delimiters](quarto-execution.md#responsibility)
@@ -68,7 +69,11 @@ without replacing or breaking the running kernel. On Google Colab:
 2. Name that environment's `site-packages` in a `.pth` file in the kernel's
    `site-packages`. Python reads `.pth` files at startup, so also call
    `site.addsitedir` for the current session.
-3. Check that imports and solver executables resolve to the intended versions;
+3. Make the environment's solver executables findable by passing each solver's
+   executable path directly or adding the environment's `bin` directory to
+   `os.environ["PATH"]` (append when keeping the kernel's `python` first;
+   note that prepending changes which `python` subprocesses resolve).
+4. Check that imports and solver executables resolve to the intended versions;
    preinstalled packages take precedence over appended paths.
 
 Avoid `condacolab`, which swaps the runtime's Python and restarts the kernel.
