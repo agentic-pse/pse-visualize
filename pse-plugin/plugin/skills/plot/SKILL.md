@@ -7,7 +7,7 @@ metadata:
   pse-tags: "matplotlib, latex-toolbox"
   pse-routing:
     direct: [rendering-guide, plotting]
-    conditional: [latex-figures, manuscript-review, slide-decks, tutorials-and-notebooks]
+    conditional: [analysis-sets, latex-figures, manuscript-review, slide-decks, tutorials-and-notebooks]
 ---
 
 # Plotting tool
@@ -31,7 +31,10 @@ For deck figures, use [slide-decks](../../references/visualize/slide-decks.md) t
 For tutorial or notebook figures, follow
 [tutorials-and-notebooks](../../references/visualize/tutorials-and-notebooks.md).
 
-Name the question, intended use, units, data authority, and series roles. Add a
+Name the question, intended use, units, data authority, and series roles.
+A deliverable figure reads data through `current` keys resolved from
+[`analyses/authority.json`](../../references/workflow/analysis-sets.md#analysis-authority); an exploratory plot may read an explicit
+`.pse-runs/` path. Add a
 comparison limit only when a named authority supplies one. Use a line only for
 a retained continuous relationship and
 observations/reference points with distinct markers as needed; do not imply continuity
