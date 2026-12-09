@@ -8,7 +8,7 @@ metadata:
   pse-tags: "workflow"
   pse-routing:
     direct: [scientific-writing, manuscript-review]
-    conditional: [operating-model, scientific-method, latex-layout-and-qa, failure-triage, referee-responses, manuscript-audits, manuscript-checkpoint, bibliography, retrospective, tutorials-and-notebooks]
+    conditional: [analysis-sets, operating-model, scientific-method, latex-layout-and-qa, failure-triage, referee-responses, manuscript-audits, manuscript-checkpoint, bibliography, retrospective, tutorials-and-notebooks]
 ---
 
 # Write papers
@@ -41,7 +41,9 @@ Inspect the accepted question, formulation, methods, evidence, retained results,
 sources, audience, and intended endpoint. Before using any retained result, follow the
 [investigator promotion procedure](../../references/workflow/operating-model.md#continuation-and-investigator-promotion);
 `advisory` [workflow rigor](../../references/workflow/operating-model.md#workflow-rigor)
-skips the commit-level promotion.
+skips the commit-level promotion. In both modes, report only values resolved
+from `current` keys in [`analyses/authority.json`](../../references/workflow/analysis-sets.md#analysis-authority) or an explicitly
+pinned historical commit.
 
 **Complete when** the applicable guidance is read, the editorial directions
 and accepted evidence are identified, and the structure plan is accepted for
