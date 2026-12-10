@@ -1263,7 +1263,18 @@ _EXPLICIT_COUNTER_RE = re.compile(
     r"\b(?:page|slide|frame|p\.)\s+(?:\d+|[ivxlcdm]+)(?:\s*(?:of|/)\s*(?:\d+|[ivxlcdm]+))?\b",
     re.I,
 )
-_RATIO_COUNTER_RE = re.compile(r"\b\d+\s*(?:of|/)\s*\d+\b", re.I)
+_STANDALONE_RATIO_COUNTER_RE = re.compile(
+    r"^\s*[\(\[]?\s*\d+\s*(?:of|/)\s*\d+\s*[\)\]]?\s*$",
+    re.I,
+)
+_TRAILING_RATIO_COUNTER_RE = re.compile(
+    r"((?:[—–\-|·•:\(\[]\s*|\s+))\d+\s*(?:of|/)\s*\d+(\s*[\)\]]?\s*)$",
+    re.I,
+)
+_LEADING_RATIO_COUNTER_RE = re.compile(
+    r"^(\s*[\(\[]?\s*)\d+\s*(?:of|/)\s*\d+(\s*(?:[\)\]]\s*|[—–\-|·•:]\s*))",
+    re.I,
+)
 _TRAILING_EDGE_COUNTER_RE = re.compile(
     r"((?:[—–\-|·•:]\s*|\(\s*|\[\s*))(?P<tok>\d+|[ivxlcdm]+)(\s*[\)\]]?\s*)$",
     re.I,
@@ -1295,8 +1306,12 @@ def _normalize_chrome_text(text: str) -> str:
             return "<n>"
         return match.group(0)
 
+    if _STANDALONE_RATIO_COUNTER_RE.fullmatch(cleaned):
+        return "<n>"
+
     cleaned = _EXPLICIT_COUNTER_RE.sub(_replace_explicit, cleaned)
-    cleaned = _RATIO_COUNTER_RE.sub("<n>", cleaned)
+    cleaned = _TRAILING_RATIO_COUNTER_RE.sub(r"\1<n>\2", cleaned)
+    cleaned = _LEADING_RATIO_COUNTER_RE.sub(r"\1<n>\2", cleaned)
 
     def _replace_edge(match: re.Match[str]) -> str:
         if _is_counter_token(match.group("tok")):
@@ -2563,7 +2578,7 @@ _SUMMARY_FONT_SUB_RE = re.compile(
     re.I,
 )
 _LINE_RANGE_RE = re.compile(r"(?:at|on input)\s+lines?\s+(\d+(?:--\d+)?)")
-_PAGE_MARKER_RE = re.compile(r"(?:^|[\s)])\[(\d+)(?=\s|\]|$|\{)")
+_PAGE_MARKER_RE = re.compile(r"(?:^|[\s)])\[(-?\d+)(?=\s|\]|$|\{|<)")
 
 
 def _parse_log_page_token(page_str: str) -> int | str:
@@ -2707,10 +2722,10 @@ def parse_tex_log(log_path: Path, max_overfull_pt: float = 2.0) -> list[dict]:
             issues.append(entry)
             continue
 
-        # In TeX logs, [N] is emitted when page N finishes shipping out; subsequent warnings belong to page N + 1.
+        # In TeX logs, each [N] shipout marks one completed physical page regardless of \pagenumbering resets.
         if not stripped.startswith(("Overfull", "Underfull", "LaTeX", "Package", "Missing", "File:")):
-            for page_match in _PAGE_MARKER_RE.finditer(stripped):
-                current_page = int(page_match.group(1)) + 1
+            for _page_match in _PAGE_MARKER_RE.finditer(stripped):
+                current_page += 1
 
     # Emit summary lines only when no individual lines were folded into them.
     if saw_summary_ref and not has_individual_ref:
@@ -3015,48 +3030,64 @@ def inspect_page_contrast_and_cvd(
                 issues.append(record)
             continue
 
-        if primary_bg is None:
-            continue
+        # Normal contrast passed on all strips: test Machado severity-1.0 protanopia and deuteranopia
+        # across every sampled local background strip so a failing strip on a split background is never missed.
+        worst_cvd = None
+        for cand_bg in candidates:
+            cand_fg = tuple(
+                alpha * span["color"][c] + (1.0 - alpha) * cand_bg[c]
+                for c in range(3)
+            )
+            c_fg_lin = _rgb_to_linear(cand_fg)
+            c_bg_lin = _rgb_to_linear(cand_bg)
+            c_normal = _contrast_from_linear(c_fg_lin, c_bg_lin)
+            c_protan = _contrast_from_linear(
+                _apply_matrix_linear(c_fg_lin, MACHADO_PROTAN_1_0),
+                _apply_matrix_linear(c_bg_lin, MACHADO_PROTAN_1_0),
+            )
+            c_deutan = _contrast_from_linear(
+                _apply_matrix_linear(c_fg_lin, MACHADO_DEUTAN_1_0),
+                _apply_matrix_linear(c_bg_lin, MACHADO_DEUTAN_1_0),
+            )
+            c_failed = []
+            if c_protan < floor:
+                c_failed.append("protanopia")
+            if c_deutan < floor:
+                c_failed.append("deuteranopia")
+            if c_failed:
+                min_cvd = min(c_protan, c_deutan)
+                if worst_cvd is None or min_cvd < worst_cvd[0]:
+                    worst_cvd = (min_cvd, c_normal, c_protan, c_deutan, c_failed, cand_fg, cand_bg)
 
-        # Normal contrast passed on all strips: test Machado severity-1.0 protanopia and deuteranopia.
-        protan_ratio = _contrast_from_linear(
-            _apply_matrix_linear(fg_lin, MACHADO_PROTAN_1_0),
-            _apply_matrix_linear(bg_lin, MACHADO_PROTAN_1_0),
-        )
-        deutan_ratio = _contrast_from_linear(
-            _apply_matrix_linear(fg_lin, MACHADO_DEUTAN_1_0),
-            _apply_matrix_linear(bg_lin, MACHADO_DEUTAN_1_0),
-        )
-        failed_sims = []
-        if protan_ratio < floor:
-            failed_sims.append("protanopia")
-        if deutan_ratio < floor:
-            failed_sims.append("deuteranopia")
-        if failed_sims:
+        if worst_cvd is not None:
+            _, c_normal, protan_ratio, deutan_ratio, failed_sims, c_fg_rgb, c_bg_rgb = worst_cvd
+            c_fg_255 = [round(c * 255) for c in c_fg_rgb]
+            c_bg_255 = [round(c * 255) for c in c_bg_rgb]
             dedup_key = (
                 span["line_id"],
                 "cvd_low_contrast",
-                tuple(fg_255),
-                tuple(bg_255),
+                tuple(c_fg_255),
+                tuple(c_bg_255),
                 tuple(failed_sims),
             )
             if dedup_key not in reported_keys:
                 reported_keys.add(dedup_key)
-                issues.append(
-                    {
-                        "severity": "warning",
-                        "code": "cvd_low_contrast",
-                        "page": page_record["page"],
-                        "text": span["text"],
-                        "failed_simulations": failed_sims,
-                        "normal_contrast_ratio": round(normal_ratio, 2),
-                        "protanopia_contrast_ratio": round(protan_ratio, 2),
-                        "deuteranopia_contrast_ratio": round(deutan_ratio, 2),
-                        "min_contrast_ratio": floor,
-                        "foreground_rgb": fg_255,
-                        "background_rgb": bg_255,
-                    }
-                )
+                cvd_record = {
+                    "severity": "warning",
+                    "code": "cvd_low_contrast",
+                    "page": page_record["page"],
+                    "text": span["text"],
+                    "failed_simulations": failed_sims,
+                    "normal_contrast_ratio": round(c_normal, 2),
+                    "protanopia_contrast_ratio": round(protan_ratio, 2),
+                    "deuteranopia_contrast_ratio": round(deutan_ratio, 2),
+                    "min_contrast_ratio": floor,
+                    "foreground_rgb": c_fg_255,
+                    "background_rgb": c_bg_255,
+                }
+                if strips_disagree:
+                    cvd_record["split_background"] = True
+                issues.append(cvd_record)
     return issues, indeterminate
 
 
@@ -3216,9 +3247,10 @@ def run_visual_diff(
 
         if curr is not None and prev is not None:
             assert curr_pt is not None and prev_pt is not None
-            physical_resized = (
-                abs(curr_pt[0] - prev_pt[0]) > 0.05 or abs(curr_pt[1] - prev_pt[1]) > 0.05
-            )
+            size_tol_pt = 1e-3
+            width_resized = abs(curr_pt[0] - prev_pt[0]) > size_tol_pt
+            height_resized = abs(curr_pt[1] - prev_pt[1]) > size_tol_pt
+            physical_resized = width_resized or height_resized
             if curr.shape == prev.shape and not physical_resized:
                 changed_mask = np.any(curr != prev, axis=2)
                 changed_pixels = int(np.count_nonzero(changed_mask))
@@ -3244,11 +3276,11 @@ def run_visual_diff(
                 cov_c[: curr.shape[0], : curr.shape[1]] = True
                 cov_p[: prev.shape[0], : prev.shape[1]] = True
                 changed_mask = (cov_c != cov_p) | (cov_c & cov_p & np.any(canvas_c != canvas_p, axis=2))
-                if not np.any(changed_mask) and physical_resized:
-                    # Sub-pixel physical page-size change: highlight changed physical edge(s) in red.
-                    if abs(curr_pt[0] - prev_pt[0]) > 0.05 and w > 0:
+                if physical_resized:
+                    # Highlight changed physical edge(s) in red even when raster shapes match or content also changed.
+                    if width_resized and curr.shape[1] == prev.shape[1] and w > 0:
                         changed_mask[:, w - 1] = True
-                    if abs(curr_pt[1] - prev_pt[1]) > 0.05 and h > 0:
+                    if height_resized and curr.shape[0] == prev.shape[0] and h > 0:
                         changed_mask[h - 1, :] = True
                 changed_pixels = int(np.count_nonzero(changed_mask))
                 base = np.where(cov_c[:, :, None], canvas_c, canvas_p)

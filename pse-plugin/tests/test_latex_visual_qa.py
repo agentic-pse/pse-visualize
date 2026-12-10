@@ -1122,6 +1122,100 @@ class VisualQaCompiledTexFixtureTests(unittest.TestCase):
             issues = json.loads((out / "report.json").read_text())["issues"]
             self.assertEqual([], issues)
 
+    def test_scientific_slash_values_not_stripped_as_chrome(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "slash-titles.pdf"
+            doc = pymupdf.open()
+            for title in ("Reactor temperatures 350 / 400 K.", "Reactor temperatures 400 / 450 K."):
+                page = doc.new_page(width=453.54, height=255.12)
+                page.insert_text((24, 15), title, fontsize=14, fontname="helv", color=(0, 0, 0))
+                page.insert_text((24, 90), "Steady absorber feed rate stays constant.", fontsize=11, fontname="helv", color=(0, 0, 0))
+                page.draw_rect(pymupdf.Rect(240, 70, 420, 210), color=(0, 0.45, 0.7), width=1.2)
+            doc.save(pdf)
+            doc.close()
+            out = Path(tmp) / "qa-slash"
+            res = run_qa_cli(str(pdf), "--profile", "beamer", "--output-dir", str(out), "--dpi", "72", empty_path=True)
+            self.assertEqual(0, res.returncode, res.stdout + res.stderr)
+            report = json.loads((out / "report.json").read_text())
+            period_pages = {i["page"] for i in report["issues"] if i["code"] == "title_ends_with_period"}
+            self.assertEqual({1, 2}, period_pages)
+
+    def test_split_background_cvd_failure_detected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "split-cvd.pdf"
+            doc = pymupdf.open()
+            page = doc.new_page(width=400, height=200)
+            page.draw_rect(pymupdf.Rect(20, 40, 200, 140), fill=(0.0, 0.75, 0.25), color=None)
+            page.draw_rect(pymupdf.Rect(200, 40, 380, 140), fill=(0.85, 0.15, 0.55), color=None)
+            page.insert_text((110, 95), "Black text spanning green and magenta", fontsize=11, fontname="helv", color=(0, 0, 0))
+            doc.save(pdf)
+            doc.close()
+            out = Path(tmp) / "qa-split-cvd"
+            res = run_qa_cli(str(pdf), "--profile", "article", "--output-dir", str(out), "--dpi", "120", empty_path=True)
+            self.assertEqual(0, res.returncode, res.stdout + res.stderr)
+            issues = json.loads((out / "report.json").read_text())["issues"]
+            cvd = [i for i in issues if i["code"] == "cvd_low_contrast"]
+            self.assertTrue(cvd, f"expected cvd_low_contrast on split green/magenta panel, got {issues}")
+            self.assertIn("protanopia", cvd[0]["failed_simulations"])
+
+    def test_tex_log_monotonic_physical_pages_across_numbering_reset(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "reset.log"
+            log.write_text(
+                "Overfull \\hbox (4.0pt too wide) in paragraph at lines 10--11\n"
+                "[1]\n"
+                "Overfull \\hbox (5.0pt too wide) in paragraph at lines 20--21\n"
+                "[2]\n"
+                "Overfull \\hbox (6.0pt too wide) in paragraph at lines 30--31\n"
+                "[1]\n"
+                "Overfull \\hbox (7.0pt too wide) in paragraph at lines 40--41\n"
+                "[2]\n",
+                encoding="utf-8",
+            )
+            issues = qa.parse_tex_log(log, max_overfull_pt=2.0)
+            pages = [i["page"] for i in issues if i["code"] == "log_overfull_hbox"]
+            self.assertEqual([1, 2, 3, 4], pages)
+
+    def test_visual_diff_subpixel_resize_with_edit_and_tiny_resize(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prev_pdf = Path(tmp) / "prev.pdf"
+            curr_edit_pdf = Path(tmp) / "curr-edit.pdf"
+            curr_tiny_pdf = Path(tmp) / "curr-tiny.pdf"
+
+            for path, w, text in (
+                (prev_pdf, 301.10, "Baseline label"),
+                (curr_edit_pdf, 301.40, "Modified label"),
+                (curr_tiny_pdf, 301.14, "Baseline label"),
+            ):
+                doc = pymupdf.open()
+                page = doc.new_page(width=w, height=200.0)
+                page.insert_text((30, 100), text, fontsize=12, fontname="helv", color=(0, 0, 0))
+                doc.save(path)
+                doc.close()
+
+            out1 = Path(tmp) / "qa-edit"
+            res1 = run_qa_cli(
+                str(curr_edit_pdf), "--profile", "article", "--output-dir", str(out1),
+                "--dpi", "72", "--diff-against", str(prev_pdf), empty_path=True,
+            )
+            self.assertEqual(0, res1.returncode, res1.stdout + res1.stderr)
+            diff1 = json.loads((out1 / "report.json").read_text())["diff"]
+            self.assertEqual("resized", diff1["pages"][0]["status"])
+            overlay1 = pymupdf.Pixmap(str(out1 / diff1["pages"][0]["overlay"]))
+            arr1 = np.frombuffer(overlay1.samples, dtype=np.uint8).reshape(overlay1.height, overlay1.width, overlay1.n)
+            red_right_edge = (arr1[:, -1, 0] > 200) & (arr1[:, -1, 1] < 100)
+            self.assertTrue(bool(np.any(red_right_edge)), "expected resized right edge highlighted in red")
+
+            out2 = Path(tmp) / "qa-tiny"
+            res2 = run_qa_cli(
+                str(curr_tiny_pdf), "--profile", "article", "--output-dir", str(out2),
+                "--dpi", "72", "--diff-against", str(prev_pdf), empty_path=True,
+            )
+            self.assertEqual(0, res2.returncode, res2.stdout + res2.stderr)
+            diff2 = json.loads((out2 / "report.json").read_text())["diff"]
+            self.assertEqual("resized", diff2["pages"][0]["status"])
+            self.assertIsNotNone(diff2["pages"][0]["overlay"])
+
 
 if __name__ == "__main__":
     unittest.main()
