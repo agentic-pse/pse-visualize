@@ -24,6 +24,6 @@ Activate conditional references when their trigger applies:
 - [process-diagrams](../../references/visualize/process-diagrams.md) for process flow diagrams or unit-model schematics.
 - [standing-decision protocol](../../references/workflow/manuscript-review.md#standing-editorial-decisions) before editing and at handoff.
 
-Copy the starters under `assets/visualize/project/touying/` (`pse-deck.typ`, `visual-presets.typ`, `worked-visuals.typ`, `worked-deck.typ`, `poster-template.typ`, `build_deck.py`) and vendor `process-symbols` as `pse:flowsheet` documents. Keep main, backup, and per-chapter decks as separate targets, and export `.pptx` only from a locked verified revision.
+Copy the starters under `assets/visualize/project/touying/` (`pse-deck.typ`, `visual-presets.typ`, `worked-visuals.typ`, `worked-curves.csv`, `worked-deck.typ`, `poster-template.typ`, `build_deck.py`), vendor `process-symbols` under `vendor/process-symbols/` as `pse:flowsheet` documents, and update `worked-visuals.typ`'s `process-symbols` import to `/vendor/process-symbols/lib.typ`. Keep main, backup, and per-chapter decks as separate targets, and export `.pptx` only from a locked verified revision.
 
 For release delivery, run `build_deck.py`, follow [release build verification](../../references/visualize/rendering-guide.md#release-build-verification) and [Deck check](../../references/visualize/slide-decks.md#deck-check), and inspect every rendered page in color and grayscale. Material changes return to `pse:review`; clean compilation is not a Supported review verdict.

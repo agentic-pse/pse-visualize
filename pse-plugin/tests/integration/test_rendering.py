@@ -1024,6 +1024,93 @@ Body text.
                     self.assertIn(expected, res.stderr)
                     self.assertIn("pt", res.stderr)
 
+            # 3b. CeTZ touying-reducer reveal inside pse-slide(guard-body: false) compiles to 2 pages.
+            cetz_reveal = probes_dir / "touying/cetz_reveal.typ"
+            cetz_reveal.write_text(
+                '#import "@preview/cetz:0.5.3"\n'
+                '#import "@preview/touying:0.8.0": *\n'
+                '#import "pse-deck.typ": *\n'
+                '#let cetz-canvas = touying-reducer.with(reduce: cetz.canvas, cover: cetz.draw.hide.with(bounds: true))\n'
+                '#show: pse-deck.with(title: [Probe], short-title: [Probe])\n'
+                '#pse-slide(title: "CeTZ reveal probe", has-visual: true, guard-body: false)[\n'
+                '  #cetz-canvas({\n'
+                '    import cetz.draw: *\n'
+                '    rect((0, 0), (2, 1))\n'
+                '    (pause,)\n'
+                '    circle((3.5, 0.5), radius: 0.5)\n'
+                '  })\n'
+                ']\n',
+                encoding="utf-8",
+            )
+            reveal_out = probes_dir / "reveal-out"
+            reveal_run = subprocess.run(
+                [
+                    sys.executable,
+                    str(probes_dir / "touying/build_deck.py"),
+                    str(cetz_reveal),
+                    "--root",
+                    str(probes_dir),
+                    "--out-dir",
+                    str(reveal_out),
+                ],
+                cwd=probes_dir, capture_output=True, text=True,
+            )
+            self.assertEqual(0, reveal_run.returncode, reveal_run.stdout + reveal_run.stderr)
+            self.assertRegex(
+                subprocess.check_output(["pdfinfo", str(reveal_out / "cetz_reveal.pdf")], text=True),
+                r"Pages:\s+2\b",
+            )
+
+            # 3c. Mutating the 90% CSV row updates deck and poster text dynamically (no hardcoded literals).
+            csv_copy = probes_dir / "touying/worked-curves.csv"
+            csv_copy.write_text(
+                csv_copy.read_text(encoding="utf-8").replace("90,3.78,3.46,3.15", "90,4.00,3.60,3.00"),
+                encoding="utf-8",
+            )
+            mut_deck_out = probes_dir / "mut-deck-out"
+            mut_deck_run = subprocess.run(
+                [
+                    sys.executable, str(probes_dir / "touying/build_deck.py"),
+                    str(probes_dir / "touying/worked-deck.typ"),
+                    "--root", str(probes_dir), "--out-dir", str(mut_deck_out),
+                ],
+                cwd=probes_dir, capture_output=True, text=True,
+            )
+            self.assertEqual(0, mut_deck_run.returncode, mut_deck_run.stdout + mut_deck_run.stderr)
+            mut_deck_txt = subprocess.check_output(["pdftotext", str(mut_deck_out / "worked-deck.pdf"), "-"], text=True)
+            self.assertIn("25.0%", mut_deck_txt)
+            self.assertNotIn("16.7%", mut_deck_txt)
+
+            mut_poster_out = probes_dir / "mut-poster-out"
+            mut_poster_run = subprocess.run(
+                [
+                    sys.executable, str(probes_dir / "touying/build_deck.py"), "--poster",
+                    str(probes_dir / "touying/poster-template.typ"),
+                    "--root", str(probes_dir), "--out-dir", str(mut_poster_out),
+                ],
+                cwd=probes_dir, capture_output=True, text=True,
+            )
+            self.assertEqual(0, mut_poster_run.returncode, mut_poster_run.stdout + mut_poster_run.stderr)
+            mut_poster_txt = subprocess.check_output(["pdftotext", str(mut_poster_out / "poster-template.pdf"), "-"], text=True)
+            self.assertIn("25.0%", mut_poster_txt)
+            self.assertIn("3.00", mut_poster_txt)
+            self.assertNotIn("16.7%", mut_poster_txt)
+
+            # 3d. Removing the CSV after a clean build overwrites diagnostics JSON with MISSING_RESOURCE error.
+            csv_copy.unlink()
+            missing_run = subprocess.run(
+                [
+                    sys.executable, str(probes_dir / "touying/build_deck.py"),
+                    str(probes_dir / "touying/worked-deck.typ"),
+                    "--root", str(probes_dir), "--out-dir", str(copy_out),
+                ],
+                cwd=probes_dir, capture_output=True, text=True,
+            )
+            self.assertNotEqual(0, missing_run.returncode)
+            diag = json.loads((copy_out / "worked-deck.diagnostics.json").read_text(encoding="utf-8"))
+            self.assertEqual("error", diag["status"])
+            self.assertIn("MISSING_RESOURCE", [e["code"] for e in diag["compile_errors"]])
+
             # 4. Flat writing-only install builds the starter directly with its own assets.
             flat_target = tmp / "flat-writing"
             install_res = subprocess.run(

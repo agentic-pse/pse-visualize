@@ -157,6 +157,44 @@ def classify_warning(raw_message: str, detail: str | None = None) -> CompilerWar
     )
 
 
+def parse_compiler_errors(stderr_text: str) -> list[CompilerWarning]:
+    """Parse multi-line `error:` diagnostic blocks emitted by Typst CLI."""
+    blocks: list[list[str]] = []
+    current: list[str] | None = None
+    for line in stderr_text.splitlines():
+        if re.match(r"^error:\s*", line, re.IGNORECASE):
+            if current is not None:
+                blocks.append(current)
+            current = [line]
+        elif re.match(r"^warning:\s*", line, re.IGNORECASE):
+            if current is not None:
+                blocks.append(current)
+            current = None
+        elif current is not None:
+            if line.strip() == "":
+                blocks.append(current)
+                current = None
+            else:
+                current.append(line)
+    if current is not None:
+        blocks.append(current)
+    parsed: list[CompilerWarning] = []
+    for block in blocks:
+        stripped = re.sub(r"^error:\s*", "", block[0], count=1, flags=re.IGNORECASE).strip()
+        classified = classify_warning(stripped, "\n".join(block))
+        code = classified.code if classified.code != "UNKNOWN_WARNING" else "COMPILE_ERROR"
+        parsed.append(
+            CompilerWarning(
+                code=code,
+                severity="blocker",
+                message=classified.message,
+                location=classified.location,
+                detail=classified.detail,
+            )
+        )
+    return parsed
+
+
 def parse_compiler_warnings(stderr_text: str) -> list[CompilerWarning]:
     """Parse multi-line `warning:` diagnostic blocks emitted by Typst CLI."""
     blocks: list[list[str]] = []
@@ -502,7 +540,32 @@ def main(argv: list[str] | None = None) -> int:
     log_path.write_text(log_text, encoding="utf-8")
 
     warnings = parse_compiler_warnings(compile_proc.stderr or "")
+    compile_errors = parse_compiler_errors(compile_proc.stderr or "")
     if compile_proc.returncode != 0:
+        failed_report = {
+            "status": "error",
+            "compile_returncode": compile_proc.returncode,
+            "source": str(source),
+            "root": str(project_root),
+            "typst": {"executable": typst_bin, "version": version},
+            "pdf": None,
+            "pages": None,
+            "deps": str(deps_path) if deps_path.is_file() else None,
+            "log": str(log_path),
+            "telemetry": None,
+            "fonts": {"count": 0, "errors": []},
+            "warnings": [w.to_dict() for w in warnings],
+            "compile_errors": [e.to_dict() for e in compile_errors],
+            "findings": {
+                "over_budget": [],
+                "results_without_visual": [],
+            },
+            "telemetry_errors": [],
+        }
+        diagnostics_path.write_text(json.dumps(failed_report, indent=2) + "\n", encoding="utf-8")
+        for err in compile_errors:
+            loc = f" ({err.location})" if err.location else ""
+            print(f"FAIL [{err.code}]{loc}: {err.message}", file=sys.stderr)
         print(f"FAIL: Typst compilation failed ({source}):\n{compile_proc.stderr}", file=sys.stderr)
         return compile_proc.returncode
 
@@ -539,6 +602,8 @@ def main(argv: list[str] | None = None) -> int:
                     telemetry_data = parsed
 
     report = {
+        "status": "ok",
+        "compile_returncode": 0,
         "source": str(source),
         "root": str(project_root),
         "typst": {"executable": typst_bin, "version": version},
@@ -549,6 +614,7 @@ def main(argv: list[str] | None = None) -> int:
         "telemetry": str(telemetry_path) if not args.poster and telemetry_path.is_file() else None,
         "fonts": {"count": len(font_rows), "errors": font_errors},
         "warnings": [w.to_dict() for w in warnings],
+        "compile_errors": [],
         "findings": {
             "over_budget": over_budget,
             "results_without_visual": results_no_visual,

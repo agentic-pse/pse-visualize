@@ -269,6 +269,7 @@
   kind: "content",
   results: false,
   has-visual: false,
+  guard-body: true,
   word-budget: auto,
   word-count-override: none,
   config: (:),
@@ -388,7 +389,8 @@
     body
   }
 
-  // Compile-time vertical overflow guard on takeaway + body.
+  // Compile-time vertical overflow guard on takeaway + body (pass guard-body: false
+  // only when a slide uses Touying pre-layout reveal marks such as #pause or touying-reducer).
   let guarded-body = {
     context [
       #metadata((
@@ -403,18 +405,22 @@
       )) <pse-slide-meta>
     ]
 
-    layout(avail => context {
-      let sz = measure(width: avail.width, inner)
-      let overflow = sz.height - avail.height
-      assert(
-        sz.height <= avail.height,
-        message: "Slide body overflow on \"" + title-str + "\": content height "
-          + str(calc.round(sz.height.pt(), digits: 1)) + "pt exceeds available "
-          + str(calc.round(avail.height.pt(), digits: 1)) + "pt by "
-          + str(calc.round(overflow.pt(), digits: 1)) + "pt. Cut text, shorten labels, or split the slide.",
-      )
+    if guard-body {
+      layout(avail => context {
+        let sz = measure(width: avail.width, inner)
+        let overflow = sz.height - avail.height
+        assert(
+          sz.height <= avail.height,
+          message: "Slide body overflow on \"" + title-str + "\": content height "
+            + str(calc.round(sz.height.pt(), digits: 1)) + "pt exceeds available "
+            + str(calc.round(avail.height.pt(), digits: 1)) + "pt by "
+            + str(calc.round(overflow.pt(), digits: 1)) + "pt. Cut text, shorten labels, or split the slide.",
+        )
+        inner
+      })
+    } else {
       inner
-    })
+    }
   }
 
   touying-slide(self: slide-self, guarded-body)

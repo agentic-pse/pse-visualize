@@ -6,7 +6,9 @@
   pse-blue-tint, pse-orange-tint, pse-green-tint,
   pse-fletcher-diagram, pse-fletcher-node, pse-fletcher-edge,
 )
-#import "worked-visuals.typ": worked-pfd, worked-duty-plot
+#import "worked-visuals.typ": worked-pfd, worked-duty-plot, worked-nominal-summary
+
+#let nom = worked-nominal-summary(target-pct: 90.0)
 
 #show: pse-deck.with(
   title: [Process Intensification for Post-Combustion CO#sub[2] Capture],
@@ -113,7 +115,7 @@
 // ============================================================================
 #pse-slide(
   title: "Specific reboiler duty across capture targets",
-  takeaway: [Intercooling plus rich-split cuts duty 16.7% at nominal capture and delays the high-capture pinch.],
+  takeaway: [Intercooling plus rich-split cuts duty #nom.savings-ic-rs-str% at nominal capture and delays the high-capture pinch.],
   section: "Results",
   kind: "results",
   has-visual: true,
@@ -123,7 +125,7 @@
     {
       [
         - *Lower baseline:* Duty drops across the entire capture sweep.
-        - *Pinch delay:* High-capture slope flattens above 90%.
+        - *Pinch delay:* Keeps duty lower across 90–98% capture before the steep high-capture climb.
       ]
       v(12pt)
       pse-callout(title: "Synthetic Input Basis", accent: pse-muted)[

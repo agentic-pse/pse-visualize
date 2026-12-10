@@ -91,6 +91,19 @@ class TouyingBuildDeckUnitTests(unittest.TestCase):
         self.assertIn("inconsistent within_budget", joined)
         self.assertIn("PDF page count", joined)
 
+    def test_compile_error_parser_classifies_missing_resource(self) -> None:
+        stderr = (
+            "error: file not found (searched at /tmp/demo/worked-curves.csv)\n"
+            "   ┌─ worked-visuals.typ:151:18\n"
+            "   │\n"
+            "151│   let rows = csv(\"worked-curves.csv\", row-type: dictionary)\n"
+        )
+        errors = self.mod.parse_compiler_errors(stderr)
+        self.assertEqual(1, len(errors))
+        self.assertEqual("MISSING_RESOURCE", errors[0].code)
+        self.assertEqual("blocker", errors[0].severity)
+        self.assertEqual("worked-visuals.typ:151:18", errors[0].location)
+
 
 if __name__ == "__main__":
     unittest.main()

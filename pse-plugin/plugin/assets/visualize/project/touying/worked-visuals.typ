@@ -139,7 +139,46 @@
   })
 }
 
-// --- 2. Master Lilaq CSV plot: reboiler duty vs. capture fraction ---
+// --- 2. CSV-derived nominal summary + master Lilaq plot ---
+#let _fmt-fixed(val, digits: 2) = {
+  let sign = if val < 0 { "−" } else { "" }
+  let mag = calc.round(calc.abs(val), digits: digits)
+  let s = str(mag)
+  if digits == 0 { return sign + s }
+  if not s.contains(".") { s = s + "." }
+  let parts = s.split(".")
+  let frac = parts.at(1)
+  while frac.len() < digits { frac = frac + "0" }
+  sign + parts.at(0) + "." + frac
+}
+
+#let worked-nominal-summary(target-pct: 90.0) = {
+  let rows = csv("worked-curves.csv", row-type: dictionary)
+  let matches = rows.filter(r => calc.abs(float(r.capture_pct) - target-pct) < 1e-6)
+  assert(
+    matches.len() == 1,
+    message: "worked-curves.csv must contain exactly one row for capture_pct=" + str(target-pct),
+  )
+  let row = matches.at(0)
+  let base = float(row.q_reb_base_mj_kg)
+  let ic = float(row.q_reb_ic_mj_kg)
+  let ic-rs = float(row.q_reb_ic_rs_mj_kg)
+  let delta-ic = ((ic - base) / base) * 100.0
+  let delta-ic-rs = ((ic-rs - base) / base) * 100.0
+  (
+    capture-pct: float(row.capture_pct),
+    base: base,
+    ic: ic,
+    ic-rs: ic-rs,
+    base-str: _fmt-fixed(base, digits: 2),
+    ic-str: _fmt-fixed(ic, digits: 2),
+    ic-rs-str: _fmt-fixed(ic-rs, digits: 2),
+    delta-ic-str: _fmt-fixed(delta-ic, digits: 1),
+    delta-ic-rs-str: _fmt-fixed(delta-ic-rs, digits: 1),
+    savings-ic-rs-str: _fmt-fixed(calc.abs(delta-ic-rs), digits: 1),
+  )
+}
+
 // Continuous lines for model sweeps; distinct markers and dash styles keep
 // series unambiguous in grayscale.
 #let worked-duty-plot(
@@ -153,6 +192,7 @@
   let y-base = rows.map(r => float(r.q_reb_base_mj_kg))
   let y-ic = rows.map(r => float(r.q_reb_ic_mj_kg))
   let y-ic-rs = rows.map(r => float(r.q_reb_ic_rs_mj_kg))
+  let nom = worked-nominal-summary(target-pct: 90.0)
   let mk-size = 7pt * stroke-scale
   let lbl-size = text-size * 0.94
   let badge-size = text-size * 0.88
@@ -167,17 +207,17 @@
     ylabel: [Specific reboiler duty (MJ / kg CO#sub[2])],
 
     // Nominal 90% capture target reference line
-    lq.vlines(90, stroke: (paint: pse-muted, thickness: 0.9pt * stroke-scale, dash: "dashed")),
+    lq.vlines(nom.capture-pct, stroke: (paint: pse-muted, thickness: 0.9pt * stroke-scale, dash: "dashed")),
 
     // Continuous synthetic sweep curves (Okabe-Ito + distinct dashes)
     lq.plot(xs, y-base, stroke: pse-series-stroke("baseline", thickness: 2.0pt * stroke-scale, dash-scale: stroke-scale), mark: none),
     lq.plot(xs, y-ic, stroke: pse-series-stroke("modified", thickness: 2.0pt * stroke-scale, dash-scale: stroke-scale), mark: none),
     lq.plot(xs, y-ic-rs, stroke: pse-series-stroke("optimal", thickness: 2.3pt * stroke-scale, dash-scale: stroke-scale), mark: none),
 
-    // Nominal 90% operating markers with distinct grayscale-safe shapes (square, triangle, circle)
-    lq.scatter((90,), (3.78,), color: pse-series.baseline.color, mark: pse-series.baseline.mark, size: mk-size),
-    lq.scatter((90,), (3.46,), color: pse-series.modified.color, mark: pse-series.modified.mark, size: mk-size),
-    lq.scatter((90,), (3.15,), color: pse-series.optimal.color, mark: pse-series.optimal.mark, size: mk-size),
+    // Nominal 90% operating markers derived directly from worked-curves.csv
+    lq.scatter((nom.capture-pct,), (nom.base,), color: pse-series.baseline.color, mark: pse-series.baseline.mark, size: mk-size),
+    lq.scatter((nom.capture-pct,), (nom.ic,), color: pse-series.modified.color, mark: pse-series.modified.mark, size: mk-size),
+    lq.scatter((nom.capture-pct,), (nom.ic-rs,), color: pse-series.optimal.color, mark: pse-series.optimal.mark, size: mk-size),
 
     // Direct curve labels with crisp white backing so gridlines never cut through letters
     lq.place(71.0, 3.72, align: left, box(fill: white, inset: (x: 2.5pt * stroke-scale, y: 1pt * stroke-scale), text(size: lbl-size, weight: "bold", fill: pse-orange)[Baseline (uncooled)])),
@@ -189,7 +229,7 @@
       stroke: (0.6pt * stroke-scale) + pse-green,
       radius: 2.5pt * stroke-scale,
       inset: (x: 5pt * stroke-scale, y: 2.5pt * stroke-scale),
-      text(size: badge-size, weight: "bold", fill: pse-green)[−16.7% at 90%],
+      text(size: badge-size, weight: "bold", fill: pse-green)[#nom.delta-ic-rs-str% at 90%],
     )),
   )
 }

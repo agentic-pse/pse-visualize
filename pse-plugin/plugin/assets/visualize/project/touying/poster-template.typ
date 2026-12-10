@@ -8,7 +8,9 @@
   pse-blue, pse-orange, pse-green, pse-green-tint,
   pse-font-sans, pse-font-mono, pse-font-math,
 )
-#import "worked-visuals.typ": worked-pfd, worked-duty-plot
+#import "worked-visuals.typ": worked-pfd, worked-duty-plot, worked-nominal-summary
+
+#let nom = worked-nominal-summary(target-pct: 90.0)
 
 // Compile-time guarded poster slot: prints slot name and measured excess in pt on overflow.
 #let pse-poster-slot(
@@ -193,7 +195,7 @@
             width: 100%,
             below: 22pt,
             text(size: 30pt, weight: "bold", fill: pse-ink)[
-              Intercooling with rich-split lowers synthetic reboiler duty by 16.7% with a 1.22× exchanger-area factor.
+              Intercooling with rich-split lowers synthetic reboiler duty by #nom.savings-ic-rs-str% with a 1.22× exchanger-area factor.
             ],
           )
           set text(size: 26pt)
@@ -206,11 +208,11 @@
             table.hline(stroke: 2.4pt + pse-slate),
             table.header([*Case*], [*Duty (MJ/kg)*], [*Δ (%)*], [*Area (×base)*]),
             table.hline(stroke: 1.4pt + pse-slate),
-            [Baseline], [3.78], [0.0], [1.00],
+            [Baseline], [#nom.base-str], [0.0], [1.00],
             table.hline(stroke: 0.8pt + pse-rule),
-            [Intercooling (IC)], [3.46], [−8.5], [1.14],
+            [Intercooling (IC)], [#nom.ic-str], [#nom.delta-ic-str], [1.14],
             table.hline(stroke: 0.8pt + pse-rule),
-            [*IC + rich-split*], [*3.15*], [*−16.7*], [*1.22*],
+            [*IC + rich-split*], [*#nom.ic-rs-str*], [*#nom.delta-ic-rs-str*], [*1.22*],
             table.hline(stroke: 2.4pt + pse-slate),
           )
         },

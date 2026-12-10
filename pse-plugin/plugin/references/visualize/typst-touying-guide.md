@@ -64,6 +64,11 @@ Each guard aborts compilation with the region name, title or slot name, and
 measured overflow in points (`pt`). Because `measure()` inspects flow-laid-out
 blocks, it cannot catch out-of-flow `place()` collisions or overlapping labels
 inside CeTZ, Fletcher, or Lilaq canvases; inspect the rendered PDF for those.
+Because the body `layout()` wrapper hides Touying pre-layout reveal marks
+(`#pause`, `touying-reducer` CeTZ reveals), pass `guard-body: false` on a
+`#pse-slide` that uses Touying reducer reveals (keeping the header guard and
+telemetry active) and verify body bounds with `latex_visual_qa.py`, or prefer
+explicit parameterized `state:` slides per Tier 3.
 
 **Structured slide metadata:** every slide emits `<pse-slide-meta>` carrying
 `slide`, `kind` (`"title"`, `"section"`, `"content"`, or `"results"`), `title`,
@@ -75,8 +80,11 @@ using the same `--root`, `--font-path`, and `--input` flags (legacy
 alternative).
 
 **Shared draft and release commands:** copy the starters from
-`assets/visualize/project/touying/` and vendor `process-symbols` under
-`vendor/process-symbols/`. Build and check drafts and releases with:
+`assets/visualize/project/touying/` (including `worked-curves.csv`), vendor
+`process-symbols` under `vendor/process-symbols/`, and rewrite the
+`process-symbols` import in `worked-visuals.typ` to
+`/vendor/process-symbols/lib.typ` so Typst resolves it inside the project root.
+Build and check drafts and releases with:
 
 ```bash
 python3 build_deck.py worked-deck.typ --out-dir builds/deck
