@@ -130,13 +130,14 @@ rendered-PDF geometry, fonts, and automated overlap diagnostics. Apply these
 content and cross-format checks to every delivery format:
 
 1. **Render the delivered file to one image per slide.** For Beamer and Quarto
-   PDFs, run [latex_visual_qa.py](../../scripts/visualize/latex_visual_qa.py)
-   with `--profile beamer` for color/grayscale images and overlap diagnostics.
-   For PowerPoint, convert the delivered `.pptx` to PDF (for example
-   `soffice --headless --convert-to pdf deck.pptx`), run the same script on
-   that PDF, and verify notes as Tier 3 requires. For Quarto revealjs, export
-   to PDF first and confirm it represents the delivered slides (unverified
-   route).
+   PDFs, follow the
+   [LaTeX release sequence](latex-layout-and-qa.md#release-sequence) with
+   `--profile beamer` and an explicit `--output-dir` for color/grayscale images
+   and overlap diagnostics. For PowerPoint, convert the delivered `.pptx` to
+   PDF (for example `soffice --headless --convert-to pdf deck.pptx`), run the
+   same release-sequence command on that PDF, and verify notes as Tier 3
+   requires. For Quarto revealjs, export to PDF first and confirm it represents
+   the delivered slides (unverified route).
 2. **Inspect every slide at full size in color and grayscale.** Prefer a
    reader who did not write the slide. Use the contact sheet only for flow and
    consistency across slides.
@@ -146,7 +147,10 @@ content and cross-format checks to every delivery format:
    titles, weak contrast, displaced decoration, quantities split from units,
    leftover placeholders, footer collisions, and figure legibility at slide
    size.
-4. **Check sequence, consistency, and cross-format parity.** Confirm background
+4. **Check sequence, scope sync, and cross-format parity.** Run the Tier 2
+   [Scope-sync check](#tier-2--story-spine-and-multi-deck-hygiene) even on a
+   single-deck release after local edits so headline claims match current
+   project records. Confirm background
    precedes questions, answers follow in order, terms are defined before use,
    titles align, chart labels match, Sources comes last, and values and limits
    match across every delivered format.
