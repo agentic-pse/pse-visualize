@@ -36,9 +36,9 @@ Shared project records:
 
 ## Analysis authority
 
-Enrolled studies list reportable outputs in `analyses/authority.json` (`"schema": 1`). Per study ID, consumers read `root`, `current` (logical keys to exact repository-relative file paths, `intended_use`, `review` locator, optional `inputs`, and Git-blob `fingerprint`), `supporting` (`path` and `reader`), and optional `legacy_output_roots`.
+Enrolled studies list reportable outputs in `analyses/authority.json` (`"schema": 1`, optional top-level `legacy_output_roots`). Under `studies.<id>`, consumers read `root`, `studies.<id>.current.artifacts.<key>` (repo-relative `path`, `intended_use`, `review`, optional `inputs`, Git-blob `fingerprint`), and `studies.<id>.supporting` (`path`, `reader`).
 
-Deliverables report only `current` keys (after independent review and investigator promotion under `gated` rigor) and never read `.pse-runs/`. Resolve keys via `check_analysis_authority.py resolve --study <id> --key <key>` when `pse` is installed; otherwise read the `current` entry directly, require the target file to be clean in Git, and report the `fingerprint` as unverified.
+Deliverables report only `current` keys (after review and promotion under `gated` rigor) and never read `.pse-runs/`. Resolve keys via `check_analysis_authority.py resolve --study <id> --key <key> --tier current` when `pse` is installed; otherwise read `studies.<id>.current.artifacts.<key>`, require a clean Git file, and report `fingerprint` as unverified.
 
 ## Deliverable evidence rules
 

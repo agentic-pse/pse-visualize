@@ -112,6 +112,24 @@ def sync_to(source_root: Path, target_root: Path) -> list[str]:
     if errors:
         raise RuntimeError(f"source kit lock is not clean:\n  " + "\n  ".join(errors))
     hashes = collect_kit_hashes(source_root)
+    previous_lock = target_root / LOCK_FILENAME
+    if previous_lock.is_file():
+        try:
+            old_files = json.loads(previous_lock.read_text(encoding="utf-8")).get("files", {})
+        except (OSError, ValueError):
+            old_files = {}
+        for stale in sorted(set(old_files) - set(hashes)):
+            stale_path = target_root / stale
+            if stale_path.is_file() or stale_path.is_symlink():
+                stale_path.unlink()
+    target_kit_dir = target_root / "plugin" / "kit"
+    if target_kit_dir.is_dir():
+        for existing in sorted(target_kit_dir.rglob("*")):
+            if not existing.is_file() or "__pycache__" in existing.parts or existing.suffix in (".pyc", ".pyo"):
+                continue
+            rel = existing.relative_to(target_root).as_posix()
+            if rel not in hashes:
+                existing.unlink()
     copied: list[str] = []
     for rel in hashes:
         src = source_root / rel

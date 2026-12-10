@@ -16,7 +16,7 @@ meaning.
 
 ## Current entries
 
-Writing-tell advisories draw on KalarisLabs' [unslop-academic-writing](https://github.com/KalarisLabs/research-agent-skills/tree/28c7166/skills/unslop-academic-writing) (MIT).
+Writing-tell advisories draw on KalarisLabs' unslop-academic-writing skill (MIT).
 
 | Avoid when used vaguely | Use instead |
 |---|---|

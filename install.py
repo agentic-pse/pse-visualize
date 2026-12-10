@@ -440,7 +440,7 @@ def stage_flat(staging: Path, skills: list[str], extra_assets: dict[str, list[st
     for path in shared.rglob("*.md"):
         if path.is_file() and not path.is_symlink():
             relative = path.relative_to(shared).as_posix()
-            rewrite_file(path, lambda text, relative=relative: rewrite_links(text, relative))
+            rewrite_file(path, lambda text, relative=relative: SKILL_REF.sub(r"\1-\2", rewrite_links(text, relative)))
 
     for skill in skills:
         destination = staging / f"{PLUGIN_NAME}-{skill}"
