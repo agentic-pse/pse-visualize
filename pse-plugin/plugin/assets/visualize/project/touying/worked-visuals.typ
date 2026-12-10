@@ -173,8 +173,8 @@
   let all-lower = rows.all(r => float(r.q_reb_ic_rs_mj_kg) < float(r.q_reb_base_mj_kg))
   (
     capture-pct: float(row.capture_pct),
-    min-pct: str(int(float(first-row.capture_pct))),
-    max-pct: str(int(float(last-row.capture_pct))),
+    min-pct: first-row.capture_pct.trim(),
+    max-pct: last-row.capture_pct.trim(),
     base: base,
     ic: ic,
     ic-rs: ic-rs,

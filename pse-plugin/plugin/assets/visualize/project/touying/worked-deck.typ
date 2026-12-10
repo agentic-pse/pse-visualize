@@ -125,7 +125,7 @@
     {
       [
         - #if nom.all-lower [*Sweep trend:* Duty stays below baseline from #nom.min-pct% to #nom.max-pct% capture.] else [*Nominal point:* IC + rich-split is #nom.ic-rs-str vs. #nom.base-str MJ/kg at 90%.]
-        - *At #nom.max-pct% capture:* #nom.end-ic-rs-str vs. #nom.end-base-str MJ/kg baseline as curves steepen.
+        - *At #nom.max-pct% capture:* #nom.end-ic-rs-str vs. #nom.end-base-str MJ/kg baseline.
       ]
       v(12pt)
       pse-callout(title: "Synthetic Input Basis", accent: pse-muted)[
