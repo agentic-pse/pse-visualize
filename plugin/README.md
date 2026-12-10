@@ -23,7 +23,7 @@ scientific writing, prose inspection, and compiled-document visual QA:
    supplies bibliography verification, Zotero evidence, and figure digitization
    (`pse-sources:cite`, `pse-sources:zotero`, `pse-sources:digitize` when installed).
 
-![ISO 10628 process-symbols gallery](assets/visualize/process-symbols/gallery.png)
+The ISO 10628 `process-symbols` gallery lives at `assets/visualize/process-symbols/gallery.png` when `flowsheet` or `touying` is installed.
 
 ## Install
 

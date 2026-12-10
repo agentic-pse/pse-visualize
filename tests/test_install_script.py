@@ -214,6 +214,8 @@ class InstallContract:
             f"see {org}{private_bench} results": 1,
             f"https://api.github.com/repos/{org}{private_bench}": 1,
             f"https://github.com/{org}.private": 1,
+            f"https://github.com/{org}pse-sources.-foo": 1,
+            f"https://github.com/{org}pse-sources.internal.git": 1,
             f"{home}<user>/ {home}test ~/data https://host/home/page": 0,
             f"https://github.com/{owner}{self_repo}.git and {owner}epcsaft.": 0,
             f"https://github.com/{org}{self_repo}/issues/120 and {org}pse-visualize and {org}pse-sources": 0,
@@ -377,22 +379,56 @@ class FlatLayoutTests(unittest.TestCase):
             preview = self.install("--packs", ALWAYS_PACKS[0], "--dry-run")
             self.assertIn("Would remove", preview.stdout)
 
-        # A tampered manifest still cannot name anything outside <plugin>-(shared|<its skills>) children.
+        # A tampered manifest still cannot name anything outside <plugin>-* children or touch sibling org plugins.
+        sibling_dirs = (
+            ["pse-visualize", "pse-visualize-plot", "pse-sources", "pse-sources-cite"]
+            if PLUGIN_NAME == "pse"
+            else ["pse-setup", "pse-shared"]
+        )
+        for sib in sibling_dirs:
+            (self.target / sib).mkdir(exist_ok=True)
+            (self.target / sib / "SKILL.md").write_text(f"sibling {sib}\n", encoding="utf-8")
         manifest_path = self.target / SHARED_DIR / MANIFEST_NAME
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest["managed_dirs"] += ["my-other-skill", "../home", "notes.txt", "pse-other-plot", f"{PLUGIN_NAME}-custom"]
+        manifest["managed_dirs"] += ["my-other-skill", "../home", "notes.txt", f"{PLUGIN_NAME}-..", *sibling_dirs]
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
         self.install("--packs", ALWAYS_PACKS[0])
         remaining = {path.name for path in self.target.iterdir()}
         self.assertEqual(
             {f"{PLUGIN_NAME}-{skill}" for skill in self.pack_skills()}
-            | {SHARED_DIR, f"{PLUGIN_NAME}-custom", "my-other-skill", "notes.txt"},
+            | {SHARED_DIR, f"{PLUGIN_NAME}-custom", "my-other-skill", "notes.txt", *sibling_dirs},
             remaining,
         )
         self.assertEqual(f"---\nname: {PLUGIN_NAME}-custom\n---\n", (foreign / "SKILL.md").read_text(encoding="utf-8"))
+        for sib in sibling_dirs:
+            self.assertEqual(f"sibling {sib}\n", (self.target / sib / "SKILL.md").read_text(encoding="utf-8"))
         self.assertEqual("keep me\n", notes.read_text(encoding="utf-8"))
         self.assertTrue(self.home.is_dir())
+
+    def test_upgrade_retires_moved_skills_without_touching_sibling_org_plugins(self):
+        self.install("--packs", ALWAYS_PACKS[0])
+        retired_name = "pse-plot" if PLUGIN_NAME == "pse" else f"{PLUGIN_NAME}-retiredplot"
+        retired_dir = self.target / retired_name
+        retired_dir.mkdir(parents=True)
+        (retired_dir / "SKILL.md").write_text("retired pre-split skill\n", encoding="utf-8")
+
+        coinstalled_name = "pse-visualize-plot" if PLUGIN_NAME != "pse-visualize" else "pse-sources-cite"
+        coinstalled_dir = self.target / coinstalled_name
+        coinstalled_dir.mkdir(parents=True)
+        (coinstalled_dir / "SKILL.md").write_text("co-installed sibling skill\n", encoding="utf-8")
+
+        manifest_path = self.target / SHARED_DIR / MANIFEST_NAME
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["skills"] = [*manifest["skills"], "plot" if PLUGIN_NAME == "pse" else "retiredplot"]
+        manifest["managed_dirs"] = [*manifest["managed_dirs"], retired_name, coinstalled_name]
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        upgraded = self.install("--packs", ALWAYS_PACKS[0])
+        self.assertIn(retired_name, upgraded.stdout)
+        self.assertFalse(retired_dir.exists())
+        self.assertTrue((coinstalled_dir / "SKILL.md").is_file())
+        self.assertEqual("co-installed sibling skill\n", (coinstalled_dir / "SKILL.md").read_text(encoding="utf-8"))
 
     def test_unrecorded_pse_folders_are_replaced_only_with_force(self):
         stray = self.target / f"{PLUGIN_NAME}-{FIRST_SKILL}"
@@ -518,6 +554,49 @@ class KitLockTests(unittest.TestCase):
             )
             self.assertEqual(1, drifted.returncode)
             self.assertIn("plugin/kit/CONTRACT.md: sha256 mismatch", drifted.stderr)
+
+    def test_sync_to_refuses_to_delete_rogue_or_outside_lock_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            outside = base / "outside.txt"
+            outside.write_text("outside secret\n", encoding="utf-8")
+            copy_root = base / "repo"
+            first = subprocess.run(
+                [sys.executable, str(SYNC_KIT), "--sync-to", str(copy_root)],
+                cwd=REPO_ROOT, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(0, first.returncode, first.stdout + first.stderr)
+
+            readme = copy_root / "README.md"
+            readme.write_text("repo readme\n", encoding="utf-8")
+            skill_doc = copy_root / "plugin/skills/keep/SKILL.md"
+            skill_doc.parent.mkdir(parents=True, exist_ok=True)
+            skill_doc.write_text("keep skill\n", encoding="utf-8")
+            stale_kit = copy_root / "plugin/kit/retired_helper.py"
+            stale_kit.write_text("# stale kit file\n", encoding="utf-8")
+
+            lock_path = copy_root / "kit.lock.json"
+            lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+            for entry in (
+                "README.md",
+                "plugin/skills/keep/SKILL.md",
+                "../outside.txt",
+                str(outside),
+                "plugin/kit/../../README.md",
+                "plugin/kit/retired_helper.py",
+            ):
+                lock_data["files"][entry] = "0" * 64
+            lock_path.write_text(json.dumps(lock_data, indent=2) + "\n", encoding="utf-8")
+
+            resync = subprocess.run(
+                [sys.executable, str(SYNC_KIT), "--sync-to", str(copy_root)],
+                cwd=REPO_ROOT, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(0, resync.returncode, resync.stdout + resync.stderr)
+            self.assertEqual("outside secret\n", outside.read_text(encoding="utf-8"))
+            self.assertEqual("repo readme\n", readme.read_text(encoding="utf-8"))
+            self.assertEqual("keep skill\n", skill_doc.read_text(encoding="utf-8"))
+            self.assertFalse(stale_kit.exists())
 
 
 if __name__ == "__main__":

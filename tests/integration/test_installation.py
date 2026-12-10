@@ -84,6 +84,7 @@ class VisualizeInstallationTests(unittest.TestCase):
             )
             self.assertEqual(0, res_no_sym.returncode, res_no_sym.stderr)
             self.assertFalse((no_sym_target / "pse-visualize-shared/assets/visualize/process-symbols").exists())
+            self.assertEqual([], unresolved_links(no_sym_target))
             readiness_no_sym = subprocess.run(
                 [sys.executable, str(no_sym_target / "pse-visualize-shared/scripts/visualize/check_readiness.py"), "--json"],
                 cwd=clean_home, env=env, text=True, capture_output=True, check=False, timeout=120,
@@ -91,6 +92,21 @@ class VisualizeInstallationTests(unittest.TestCase):
             self.assertEqual(0, readiness_no_sym.returncode, readiness_no_sym.stderr)
             visuals = next(item for item in json.loads(readiness_no_sym.stdout)["sections"] if item["name"] == "Visuals & QA")
             self.assertIn("process-symbols (not installed)", "\n".join(visuals["details"]))
+
+            # Beamer-only flat installs also omit process-symbols and keep zero broken Markdown links.
+            for idx, extra_args in enumerate((
+                ("--packs", "slides", "--exclude-skills", "plot,tikz,flowsheet,touying"),
+                ("--include-skills", "beamer", "--exclude-skills", "plot,tikz,flowsheet"),
+            )):
+                beamer_target = clean_home / f"skills-beamer-only-{idx}"
+                res_beamer = subprocess.run(
+                    [sys.executable, str(ROOT / "install.py"), "--layout", "flat", *extra_args, "--target", str(beamer_target)],
+                    cwd=ROOT, env=env, text=True, capture_output=True, check=False,
+                )
+                self.assertEqual(0, res_beamer.returncode, res_beamer.stderr)
+                self.assertFalse((beamer_target / "pse-visualize-shared/assets/visualize/process-symbols").exists())
+                self.assertTrue((beamer_target / "pse-visualize-beamer/SKILL.md").is_file())
+                self.assertEqual([], unresolved_links(beamer_target))
 
     def test_sync_live_installs_from_repository_marketplace_and_rolls_back(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

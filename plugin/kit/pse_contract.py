@@ -84,8 +84,205 @@ def declared_value(text: str, key: str) -> str | None:
     return values[-1].casefold() if values and values[-1] else None
 
 
+BIB_ENTRY_START_RE = re.compile(r"@([A-Za-z]+)\s*([{(])")
+BIB_ATTACHMENT_FIELD_RE = re.compile(
+    r"^(?:files?|local[-_]?(?:files?|urls?)|bdsk-file-[0-9a-z_-]+|attachments?)$",
+    re.IGNORECASE,
+)
+
+
+def _skip_bib_value(text: str, pos: int, limit: int, close_ch: str) -> int:
+    while pos < limit:
+        while pos < limit and text[pos] in " \t\r\n":
+            pos += 1
+        if pos >= limit or text[pos] in (",", close_ch):
+            return pos
+        ch = text[pos]
+        if ch == "{":
+            depth = 1
+            pos += 1
+            while pos < limit and depth > 0:
+                if text[pos] == "\\" and pos + 1 < limit:
+                    pos += 2
+                    continue
+                if text[pos] == "{":
+                    depth += 1
+                elif text[pos] == "}":
+                    depth -= 1
+                pos += 1
+        elif ch == '"':
+            pos += 1
+            brace_depth = 0
+            while pos < limit:
+                if text[pos] == "\\" and pos + 1 < limit:
+                    pos += 2
+                    continue
+                if text[pos] == "{":
+                    brace_depth += 1
+                elif text[pos] == "}" and brace_depth > 0:
+                    brace_depth -= 1
+                elif text[pos] == '"' and brace_depth == 0:
+                    pos += 1
+                    break
+                pos += 1
+        else:
+            while pos < limit and text[pos] not in (" \t\r\n,#" + close_ch):
+                pos += 1
+        while pos < limit and text[pos] in " \t\r\n":
+            pos += 1
+        if pos < limit and text[pos] == "#":
+            pos += 1
+            continue
+        return pos
+    return pos
+
+
+def _find_bib_entry_end(text: str, open_pos: int, open_ch: str, close_ch: str) -> int:
+    depth = 1
+    pos = open_pos + 1
+    limit = len(text)
+    in_quotes = False
+    brace_in_quotes = 0
+    while pos < limit and depth > 0:
+        ch = text[pos]
+        if ch == "\\" and pos + 1 < limit:
+            pos += 2
+            continue
+        if in_quotes:
+            if ch == "{":
+                brace_in_quotes += 1
+            elif ch == "}" and brace_in_quotes > 0:
+                brace_in_quotes -= 1
+            elif ch == '"' and brace_in_quotes == 0:
+                in_quotes = False
+        else:
+            if ch == '"':
+                in_quotes = True
+            elif ch == open_ch:
+                depth += 1
+            elif ch == close_ch:
+                depth -= 1
+                if depth == 0:
+                    return pos
+            elif open_ch == "(" and ch == "{":
+                inner = 1
+                pos += 1
+                while pos < limit and inner > 0:
+                    if text[pos] == "\\" and pos + 1 < limit:
+                        pos += 2
+                        continue
+                    if text[pos] == "{":
+                        inner += 1
+                    elif text[pos] == "}":
+                        inner -= 1
+                    pos += 1
+                continue
+        pos += 1
+    return limit
+
+
+def strip_bibtex_attachments(text: str) -> str:
+    """Remove local attachment fields (file, localfile, bdsk-file-*, etc.) from BibTeX entries."""
+    spans: list[tuple[int, int]] = []
+    pos = 0
+    limit = len(text)
+    while pos < limit:
+        if text[pos] == "%":
+            nl = text.find("\n", pos)
+            pos = limit if nl == -1 else nl + 1
+            continue
+        if text[pos] != "@":
+            nl = text.find("@", pos)
+            pct = text.find("%", pos)
+            if nl == -1:
+                break
+            if pct != -1 and pct < nl:
+                pos = pct
+                continue
+            pos = nl
+        match = BIB_ENTRY_START_RE.match(text, pos)
+        if not match:
+            pos += 1
+            continue
+        entry_type = match.group(1).lower()
+        open_ch = match.group(2)
+        close_ch = "}" if open_ch == "{" else ")"
+        open_pos = match.end() - 1
+        end_pos = _find_bib_entry_end(text, open_pos, open_ch, close_ch)
+        if entry_type in {"comment", "preamble", "string"}:
+            pos = min(end_pos + 1, limit)
+            continue
+        cursor = open_pos + 1
+        while cursor < end_pos and text[cursor] != ",":
+            cursor += 1
+        if cursor >= end_pos:
+            pos = min(end_pos + 1, limit)
+            continue
+        cursor += 1
+        while cursor < end_pos:
+            ws_start = cursor
+            while cursor < end_pos:
+                if text[cursor] in " \t\r\n":
+                    cursor += 1
+                elif text[cursor] == "%":
+                    nl = text.find("\n", cursor, end_pos)
+                    cursor = end_pos if nl == -1 else nl + 1
+                    ws_start = cursor
+                else:
+                    break
+            if cursor >= end_pos or text[cursor] == close_ch:
+                break
+            if text[cursor] == ",":
+                cursor += 1
+                continue
+            line_indent_start = cursor
+            while line_indent_start > ws_start and text[line_indent_start - 1] in " \t":
+                line_indent_start -= 1
+            own_line = line_indent_start > 0 and text[line_indent_start - 1] == "\n"
+            name_match = re.match(r"[A-Za-z0-9_.:+-]+", text[cursor:end_pos])
+            if not name_match:
+                cursor += 1
+                continue
+            field_name = name_match.group(0)
+            after_name = cursor + name_match.end()
+            while after_name < end_pos and text[after_name] in " \t\r\n":
+                after_name += 1
+            if after_name >= end_pos or text[after_name] != "=":
+                cursor = after_name + 1
+                continue
+            val_end = _skip_bib_value(text, after_name + 1, end_pos, close_ch)
+            field_end = val_end
+            while field_end < end_pos and text[field_end] in " \t":
+                field_end += 1
+            if field_end < end_pos and text[field_end] == ",":
+                field_end += 1
+            if BIB_ATTACHMENT_FIELD_RE.fullmatch(field_name):
+                del_start = line_indent_start
+                del_end = field_end
+                if own_line:
+                    tail = del_end
+                    while tail < end_pos and text[tail] in " \t":
+                        tail += 1
+                    if tail < end_pos and text[tail] == "\r" and tail + 1 < end_pos and text[tail + 1] == "\n":
+                        del_end = tail + 2
+                    elif tail < end_pos and text[tail] == "\n":
+                        del_end = tail + 1
+                spans.append((del_start, del_end))
+            cursor = field_end
+        pos = min(end_pos + 1, limit)
+    if not spans:
+        return text
+    parts: list[str] = []
+    last = 0
+    for start, end in spans:
+        parts.append(text[last:start])
+        last = end
+    parts.append(text[last:])
+    return "".join(parts)
+
+
 def bibliography_is_current(source: Path, destination: Path) -> bool:
-    """Return True when destination exists and is byte-equal to the Better BibTeX export source."""
+    """Return True when destination exists, contains no local attachment fields, and matches stripped source."""
     resolved_source = source.expanduser().resolve()
     resolved_destination = destination.expanduser().resolve()
     if not resolved_source.is_file():
@@ -94,7 +291,12 @@ def bibliography_is_current(source: Path, destination: Path) -> bool:
         raise ValueError("source and destination must be .bib files")
     if resolved_source == resolved_destination:
         raise ValueError("source and destination must differ")
-    return resolved_destination.is_file() and resolved_destination.read_bytes() == resolved_source.read_bytes()
+    if not resolved_destination.is_file():
+        return False
+    source_text = resolved_source.read_text(encoding="utf-8")
+    dest_text = resolved_destination.read_text(encoding="utf-8")
+    stripped_source = strip_bibtex_attachments(source_text)
+    return dest_text == stripped_source and strip_bibtex_attachments(dest_text) == dest_text
 
 
 def glossary_paths(root: Path) -> list[Path]:

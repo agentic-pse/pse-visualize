@@ -48,7 +48,8 @@ for delivery.
    figures under [one master visual source](rendering-guide.md#one-master-visual-source).
    Check placed legibility with `pse.mplstyle`,
    [plotting's sizing guidance](plotting.md#matplotlib-style-and-sizing), and
-   the [process-symbols figure style](../../assets/visualize/process-symbols/README.md#figure-style).
+   the `process-symbols` figure style (`assets/visualize/process-symbols/README.md#figure-style`
+   when `flowsheet` or `touying` is installed).
    A 16:9 Beamer page is 16 cm wide: to compare displayed text sizes with a
    13.333-inch PowerPoint slide, multiply Beamer point sizes by about 2.117
    (10 pt Beamer displays near 20 pt PowerPoint); scale by actual canvas width

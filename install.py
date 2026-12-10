@@ -45,6 +45,7 @@ def _detect_plugin_meta() -> tuple[str, str]:
 
 
 PLUGIN_NAME, DISPLAY_NAME = _detect_plugin_meta()
+ORG_PLUGIN_NAMES = ("pse", "pse-visualize", "pse-sources")
 SOURCE_COMMIT_FILE = f"{PLUGIN_NAME}-source-commit"
 SHARED_DIR = f"{PLUGIN_NAME}-shared"
 MANIFEST = f".{PLUGIN_NAME}-install-manifest.json"
@@ -440,6 +441,8 @@ def stage_flat(staging: Path, skills: list[str], extra_assets: dict[str, list[st
     for path in shared.rglob("*.md"):
         if path.is_file() and not path.is_symlink():
             relative = path.relative_to(shared).as_posix()
+            if relative.startswith("assets/workflow/"):
+                continue
             rewrite_file(path, lambda text, relative=relative: SKILL_REF.sub(r"\1-\2", rewrite_links(text, relative)))
 
     for skill in skills:
@@ -454,9 +457,14 @@ def stage_flat(staging: Path, skills: list[str], extra_assets: dict[str, list[st
     (shared / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def managed_name_pattern(all_skills: list[str]) -> re.Pattern[str]:
-    alternatives = "|".join(["shared", *(re.escape(skill) for skill in all_skills)])
-    return re.compile(rf"{re.escape(PLUGIN_NAME)}-(?:{alternatives})")
+def managed_name_pattern(all_skills: list[str] | None = None) -> re.Pattern[str]:
+    del all_skills
+    siblings = [
+        re.escape(other) for other in ORG_PLUGIN_NAMES
+        if other != PLUGIN_NAME and other.startswith(f"{PLUGIN_NAME}-")
+    ]
+    guard = rf"(?!(?:{'|'.join(siblings)})(?:$|-))" if siblings else ""
+    return re.compile(rf"^{guard}{re.escape(PLUGIN_NAME)}-[a-z0-9][a-z0-9-]*$")
 
 
 def read_manifest(target: str, all_skills: list[str], force: bool) -> list[str] | None:
@@ -472,7 +480,7 @@ def read_manifest(target: str, all_skills: list[str], force: bool) -> list[str] 
         if force:
             return None
         die(f"Cannot read install manifest {path}: {error} (pass --force to reinstall over it)")
-    # Never let a manifest name anything outside this plugin's <plugin>-(shared|<its skills>) children.
+    # Never let a manifest name anything outside this plugin's <plugin>-* children or touch sibling org plugins.
     allowed = managed_name_pattern(all_skills)
     return [name for name in dirs if allowed.fullmatch(name)]
 

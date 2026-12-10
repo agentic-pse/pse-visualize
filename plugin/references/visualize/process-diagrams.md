@@ -1,6 +1,7 @@
 # Process flowsheet and unit-model diagrams
 
-The [process-symbols README](../../assets/visualize/process-symbols/README.md)
+The `process-symbols` README (`assets/visualize/process-symbols/README.md`
+when `flowsheet` or `touying` is installed)
 owns the library: its units and anchors, equipment states, orthogonal stream
 routing and crossing helpers, H&MB data helpers, column cutaway primitives,
 figure style, and how to add a symbol. This reference owns the drawing

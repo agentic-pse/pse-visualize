@@ -35,6 +35,35 @@ REQUIRED_REPO_KIT = (
 OPTIONAL_REPO_KIT = (
     "tests/test_payload.py",
 )
+ALLOWED_REPO_KIT = frozenset(REQUIRED_REPO_KIT) | frozenset(OPTIONAL_REPO_KIT)
+
+
+def _safe_stale_kit_path(target_root: Path, rel: str) -> Path | None:
+    if not isinstance(rel, str) or rel.startswith("/") or "\\" in rel:
+        return None
+    parts = rel.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    if not (rel.startswith("plugin/kit/") or rel in ALLOWED_REPO_KIT):
+        return None
+    current = target_root
+    for part in parts[:-1]:
+        current = current / part
+        if current.is_symlink():
+            return None
+    candidate = current / parts[-1]
+    resolved_root = target_root.resolve()
+    try:
+        parent_resolved = candidate.parent.resolve()
+    except OSError:
+        return None
+    if not parent_resolved.is_relative_to(resolved_root):
+        return None
+    if rel.startswith("plugin/kit/"):
+        kit_root = target_root / "plugin" / "kit"
+        if kit_root.is_symlink() or (kit_root.exists() and not parent_resolved.is_relative_to(kit_root.resolve())):
+            return None
+    return candidate
 
 
 def sha256_file(path: Path) -> str:
@@ -115,20 +144,23 @@ def sync_to(source_root: Path, target_root: Path) -> list[str]:
     previous_lock = target_root / LOCK_FILENAME
     if previous_lock.is_file():
         try:
-            old_files = json.loads(previous_lock.read_text(encoding="utf-8")).get("files", {})
+            loaded = json.loads(previous_lock.read_text(encoding="utf-8"))
+            old_files = loaded.get("files", {}) if isinstance(loaded, dict) else {}
         except (OSError, ValueError):
             old_files = {}
+        if not isinstance(old_files, dict):
+            old_files = {}
         for stale in sorted(set(old_files) - set(hashes)):
-            stale_path = target_root / stale
-            if stale_path.is_file() or stale_path.is_symlink():
+            stale_path = _safe_stale_kit_path(target_root, stale)
+            if stale_path is not None and (stale_path.is_file() or stale_path.is_symlink()):
                 stale_path.unlink()
     target_kit_dir = target_root / "plugin" / "kit"
-    if target_kit_dir.is_dir():
+    if target_kit_dir.is_dir() and not target_kit_dir.is_symlink():
         for existing in sorted(target_kit_dir.rglob("*")):
-            if not existing.is_file() or "__pycache__" in existing.parts or existing.suffix in (".pyc", ".pyo"):
+            if not (existing.is_file() or existing.is_symlink()) or "__pycache__" in existing.parts or existing.suffix in (".pyc", ".pyo"):
                 continue
             rel = existing.relative_to(target_root).as_posix()
-            if rel not in hashes:
+            if rel not in hashes and _safe_stale_kit_path(target_root, rel) is not None:
                 existing.unlink()
     copied: list[str] = []
     for rel in hashes:

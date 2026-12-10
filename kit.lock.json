@@ -1,17 +1,17 @@
 {
   "files": {
-    ".github/check-public-hygiene.sh": "9c4d0fc4f843e877d9b89e5f5ef99616327f35bdd30f7947d8c4ff3fa9df377b",
-    "install.py": "cbb953e1667b1aac2cc2dc3928174e47761c4e4575b18370b500ecaae0d22b6a",
+    ".github/check-public-hygiene.sh": "578dd572dc1361bf3c913b7cf32cc66ce5c6504cf8a324f7b3a1eb3acb72bafa",
+    "install.py": "b93b8f52b4b44d84b24ad45acc97794ce72cb77806cfcbdcd09bd8a2a117fe88",
     "install.sh": "8f3816d533f6795a5d2d43cd868ba517c51f79646e2f32bff699a5817729ab14",
     "plugin/kit/BANNED.md": "dc4ae4c2d15694f817f425b78fe2e2f555638a8cc97c6cb5ced2e9394ecd3b51",
-    "plugin/kit/CONTRACT.md": "c468143c292ff9910e43cabf148f8eb320c705f86588c4a042684790e9713ea2",
+    "plugin/kit/CONTRACT.md": "8d6930dee7e5780d2f2039b5842c35dda070772d47012b3628e813060f932cd0",
     "plugin/kit/check_prose.py": "1eb77a034a11c2005fa7bbc26da0d74211911118f7366aa18af6e1a0593310c1",
     "plugin/kit/manuscript_text.py": "2ab6c9f457780124e702a2d2fbe238f984d7adc2a31744873e843c6a0975930e",
-    "plugin/kit/pse_contract.py": "362b14259f4b77f78ab7238e824202ada66b2a48ff5cb85cb9d90559156a30eb",
+    "plugin/kit/pse_contract.py": "e9bcfacdd7234af3a3ed0070b252ebf3a61fc7d420a28efff5a8e99197444311",
     "scripts/check-installed.py": "27483038296fe49462642259225054068241aab7e7534a0b7b01c9d555dcf8cd",
     "scripts/package_inventory.py": "1e759b3c9e646cb9b41f7ba5a3284062a7d58122ab56cc3c9aa82baa0b48934e",
-    "scripts/sync-kit.py": "47d0202576a7d46bcf058779ab6190d5a9b36db30eba520c9979621c16ce2661",
-    "tests/test_install_script.py": "f0b5704da6e4af2454cc954b4e49c9dc38f4eb16f8fa67212c1201eed2e26889",
+    "scripts/sync-kit.py": "cdfe1fc2d608de3e52554af3dd77de29e251c372e256c44aa80acfcf573d228b",
+    "tests/test_install_script.py": "d4f4558126e2a02786e39b14f919a547cd47a1ea03f12ad741ef5139c9a3009b",
     "tests/test_payload.py": "a68160c93bc20ee7d621fcb63ea694f79d524fcf866411608c830473fe0baa0d",
     "tests/test_skill_triggers.py": "e06228d66232c177d52dbcd6657aa3ad72228c3f60a9347d1e68948a076ad862"
   },

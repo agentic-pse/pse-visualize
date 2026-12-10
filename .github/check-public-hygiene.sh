@@ -20,7 +20,7 @@ check 'Local home path found; use ~, $HOME, or a repository-relative path.' \
   -e '(?<![\w.~-])/(home|Users)/(?!test\b)\w' -e '(?i)(\b[a-z]:|/mnt/[a-z])[\\/]+Users[\\/]+\w'
 # Listing the public repositories keeps private names out of this file.
 check 'Reference to a repository outside the public list found; remove it, or list it here once it is public.' \
-  -i -e '(?<!tannerpolley/)(?<!agentic-pse/)(?<!share/)(?<!\./)(?<![\w.-])(tannerpolley|agentic-pse)/(?!(agentic-pse|pse-visualize|pse-sources|benchmarks|\.github|epcsaft)(\.git)?(?![\w-]|\.\w))[.\w]'
+  -i -e '(?<!tannerpolley/)(?<!agentic-pse/)(?<!share/)(?<!\./)(?<![\w.-])(tannerpolley|agentic-pse)/(?!(agentic-pse|pse-visualize|pse-sources|benchmarks|\.github|epcsaft)(\.git)?(?![\w-]|\.(?:[\w-])))[.\w]'
 
 (( found == 0 )) || exit 1
 printf 'Public hygiene check passed.\n'

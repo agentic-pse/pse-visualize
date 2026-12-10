@@ -1,6 +1,6 @@
 # Cross-plugin shared agreement
 
-This file defines the repository files, settings, and evidence rules shared across the Agentic PSE plugin family. Copies of `kit/` are hash-locked across plugins and link only within `kit/`, including [banned language](BANNED.md).
+Shared repository files, settings, and evidence rules across the Agentic PSE plugin family. Copies of `kit/` are hash-locked across plugins and link only within `kit/`, including [banned language](BANNED.md).
 
 ## Plugins
 
@@ -14,7 +14,7 @@ Three plugins use skill prefixes matching their repository names:
 
 ## Records
 
-Project records live in `docs/pse/`, falling back to legacy `docs/scientific/`. Only `pse:setup` writes or migrates records and managed instruction blocks; companion plugins read them read-only.
+Project records live in `docs/pse/` (or legacy `docs/scientific/`). Only `pse:setup` writes or migrates records and managed instruction blocks; companion plugins read them read-only.
 
 Shared `CONTEXT.md` keys:
 
@@ -36,9 +36,9 @@ Shared project records:
 
 ## Analysis authority
 
-Enrolled studies list reportable outputs in `analyses/authority.json` (`"schema": 1`, optional top-level `legacy_output_roots`). Under `studies.<id>`, consumers read `root`, `studies.<id>.current.artifacts.<key>` (repo-relative `path`, `intended_use`, `review`, optional `inputs`, Git-blob `fingerprint`), and `studies.<id>.supporting` (`path`, `reader`).
+Enrolled studies list reportable outputs in `analyses/authority.json` (`"schema": 1`, optional `legacy_output_roots`). Under `studies.<id>`, read `root`, `studies.<id>.current` (`intended_use`, `review`, Git-blob `fingerprint`, optional `inputs`, and `artifacts.<key>` as a repo-relative path or `{path, allow_large}`), and `studies.<id>.supporting.<key>` (`path`, `reader`, optional `allow_large`).
 
-Deliverables report only `current` keys (after review and promotion under `gated` rigor) and never read `.pse-runs/`. Resolve keys via `check_analysis_authority.py resolve --study <id> --key <key> --tier current` when `pse` is installed; otherwise read `studies.<id>.current.artifacts.<key>`, require a clean Git file, and report `fingerprint` as unverified.
+Deliverables report only `current` keys (after review and promotion under `gated` rigor) and never read `.pse-runs/`. Resolve via `check_analysis_authority.py resolve --study <id> --key <key> --tier current` when `pse` is installed; else read `studies.<id>.current.artifacts.<key>`, require a clean Git file, and report `fingerprint` as unverified.
 
 ## Deliverable evidence rules
 
@@ -56,15 +56,15 @@ For each central comparison, the quantity, phase, case set, basis, model and set
 
 ### Fitness for purpose
 
-Compare numerical differences with measurement uncertainty, parameter standard error, printed precision, or the decision at stake. Differences that leave reported values at printed precision, conclusions, and decisions unchanged are immaterial: note them once in the run record if needed, and exclude false precision, bikeshedding, and gold-plating from deliverables.
+Compare numerical differences with measurement uncertainty, parameter standard error, printed precision, or the decision at stake. Differences leaving reported values at printed precision, conclusions, and decisions unchanged are immaterial: note once in the run record if needed; exclude false precision, bikeshedding, and gold-plating.
 
 ### Claim verdicts
 
-Evaluate each claim or component individually. Record gates as **pass**, **decisive miss**, or **unresolved** against a limit with a named physical, statistical, or numerical origin. State verdicts as **Supported** (established by evidence), **Not supported** (falsified by evidence), or **pending** (unresolved evidence prevents a decision).
+Evaluate each claim or component individually. Record gates as **pass**, **decisive miss**, or **unresolved** against a limit with a named physical, statistical, or numerical origin. State verdicts as **Supported** (established), **Not supported** (falsified), or **pending** (unresolved evidence).
 
 ## Bibliography
 
-When writing is enabled, the committed BibTeX snapshot lives at `docs/pse/latex/references.bib` (or `docs/scientific/latex/references.bib`), synced one-way without local attachment paths and never hand-edited. Non-exported software, deposit, and dataset records live in `docs/pse/latex/software_references.bib`. When `CONTEXT.md` declares `bibliography export: <export.bib>`, fresh means `references.bib` is byte-equal to that export.
+When writing is enabled, the committed BibTeX snapshot lives at `docs/pse/latex/references.bib` (or `docs/scientific/latex/references.bib`), synced one-way without local attachment paths and never hand-edited. Non-exported software, deposit, and dataset records live in `docs/pse/latex/software_references.bib`. When `CONTEXT.md` declares `bibliography export: <export.bib>`, fresh means `references.bib` matches that export stripped of attachment fields and has none itself.
 
 ## Dataset convention
 
