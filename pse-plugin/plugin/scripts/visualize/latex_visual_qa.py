@@ -12,6 +12,7 @@ import math
 from pathlib import Path
 import re
 import sys
+import unicodedata
 
 
 BEAMER_REF_WIDTH_PT = 16.0 * 72.0 / 2.54  # 16 cm canonical Beamer slide width (~453.54 pt)
@@ -270,10 +271,282 @@ def _color_tuple(color) -> tuple[float, float, float] | None:
     return None
 
 
-def _is_full_canvas(box: dict, page_width: float, page_height: float, threshold: float = 0.88) -> bool:
-    bw = box["x1"] - box["x0"]
-    bh = box["y1"] - box["y0"]
-    return bw >= threshold * page_width and bh >= threshold * page_height
+def _is_full_canvas(box: dict, page_width: float, page_height: float, edge_fraction: float = 0.015) -> bool:
+    tol_x = max(2.0, edge_fraction * page_width)
+    tol_y = max(2.0, edge_fraction * page_height)
+    return (
+        box["x0"] <= tol_x
+        and box["y0"] <= tol_y
+        and box["x1"] >= page_width - tol_x
+        and box["y1"] >= page_height - tol_y
+    )
+
+
+def _is_accent_char(ch: str) -> bool:
+    cat = unicodedata.category(ch)
+    return cat in ("Mn", "Mc", "Me", "Sk") or ch in ("\u203e", "\u20d7", "\u20d6")
+
+
+def _is_accent_text(text: str) -> bool:
+    chars = [ch for ch in text if not ch.isspace()]
+    return bool(chars) and all(_is_accent_char(ch) for ch in chars)
+
+
+def _rot_tuple(page) -> tuple[float, float, float, float, float, float]:
+    m = page.rotation_matrix
+    return (float(m.a), float(m.b), float(m.c), float(m.d), float(m.e), float(m.f))
+
+
+def _vis_point(pt: tuple[float, float], rot: tuple[float, float, float, float, float, float]) -> tuple[float, float]:
+    a, b, c, d, e, f = rot
+    return (a * pt[0] + c * pt[1] + e, b * pt[0] + d * pt[1] + f)
+
+
+def _vis_dir(direction: tuple[float, float], rot: tuple[float, float, float, float, float, float]) -> tuple[float, float]:
+    a, b, c, d, _, _ = rot
+    return _unit_dir(a * direction[0] + c * direction[1], b * direction[0] + d * direction[1])
+
+
+def _vis_box(box: dict, rot: tuple[float, float, float, float, float, float]) -> dict:
+    a, b, c, d, e, f = rot
+    if a == 1.0 and b == 0.0 and c == 0.0 and d == 1.0 and e == 0.0 and f == 0.0:
+        return {"x0": box["x0"], "y0": box["y0"], "x1": box["x1"], "y1": box["y1"]}
+    pts = (
+        _vis_point((box["x0"], box["y0"]), rot),
+        _vis_point((box["x1"], box["y0"]), rot),
+        _vis_point((box["x0"], box["y1"]), rot),
+        _vis_point((box["x1"], box["y1"]), rot),
+    )
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    return {"x0": min(xs), "y0": min(ys), "x1": max(xs), "y1": max(ys)}
+
+
+def _compute_obb(box: dict, origin: tuple[float, float], direction: tuple[float, float], size: float) -> dict:
+    """Compute an oriented bounding box (u along baseline, n downward normal) for a text span/run."""
+    ux, uy = direction
+    nx, ny = -uy, ux
+    if abs(ux) >= 0.999 or abs(uy) >= 0.999:
+        u0, u1 = _box_projection(box, ux, uy)
+        n0, n1 = _box_projection(box, nx, ny)
+    else:
+        cx = 0.5 * (box["x0"] + box["x1"])
+        cy = 0.5 * (box["y0"] + box["y1"])
+        center_u = cx * ux + cy * uy
+        orig_n = origin[0] * nx + origin[1] * ny
+        eff_size = max(1.0, size)
+        n0 = orig_n - 0.78 * eff_size
+        n1 = orig_n + 0.22 * eff_size
+        h_est = n1 - n0
+        denom = max(1e-6, abs(ux) + abs(uy))
+        total_lh = ((box["x1"] - box["x0"]) + (box["y1"] - box["y0"])) / denom
+        length = max(0.35 * eff_size, total_lh - h_est)
+        u0 = center_u - 0.5 * length
+        u1 = center_u + 0.5 * length
+    return {"u": (ux, uy), "n": (nx, ny), "u0": u0, "u1": u1, "n0": n0, "n1": n1}
+
+
+def _obb_corners(obb: dict) -> tuple[tuple[float, float], ...]:
+    ux, uy = obb["u"]
+    nx, ny = obb["n"]
+    u0, u1, n0, n1 = obb["u0"], obb["u1"], obb["n0"], obb["n1"]
+    return (
+        (u0 * ux + n0 * nx, u0 * uy + n0 * ny),
+        (u1 * ux + n0 * nx, u1 * uy + n0 * ny),
+        (u1 * ux + n1 * nx, u1 * uy + n1 * ny),
+        (u0 * ux + n1 * nx, u0 * uy + n1 * ny),
+    )
+
+
+def _project_points(points: tuple[tuple[float, float], ...], ax: float, ay: float) -> tuple[float, float]:
+    vals = [x * ax + y * ay for x, y in points]
+    return min(vals), max(vals)
+
+
+def _obb_relation(obb_a: dict, obb_b: dict) -> dict:
+    """Separating-axis overlap and gap measurement between two text OBBs."""
+    uax, uay = obb_a["u"]
+    nax, nay = obb_a["n"]
+    ubx, uby = obb_b["u"]
+    nbx, nby = obb_b["n"]
+    corners_b = _obb_corners(obb_b)
+
+    if abs(uax * ubx + uay * uby) >= 0.98:
+        a_u0, a_u1 = obb_a["u0"], obb_a["u1"]
+        a_n0, a_n1 = obb_a["n0"], obb_a["n1"]
+        b_u0, b_u1 = _project_points(corners_b, uax, uay)
+        b_n0, b_n1 = _project_points(corners_b, nax, nay)
+        ov_u = min(a_u1, b_u1) - max(a_u0, b_u0)
+        ov_n = min(a_n1, b_n1) - max(a_n0, b_n0)
+        min_len = max(1e-6, min(a_u1 - a_u0, b_u1 - b_u0))
+        min_h = max(1e-6, min(a_n1 - a_n0, b_n1 - b_n0))
+        return {
+            "parallel": True,
+            "overlap": ov_u > 0.0 and ov_n > 0.0,
+            "ov_u": max(0.0, ov_u),
+            "ov_n": max(0.0, ov_n),
+            "gap_u": -ov_u,
+            "gap_n": -ov_n,
+            "min_len": min_len,
+            "min_h": min_h,
+        }
+
+    corners_a = _obb_corners(obb_a)
+    overlaps: list[tuple[float, float]] = []
+    for ax, ay in ((uax, uay), (nax, nay), (ubx, uby), (nbx, nby)):
+        p0_a, p1_a = _project_points(corners_a, ax, ay)
+        p0_b, p1_b = _project_points(corners_b, ax, ay)
+        ov = min(p1_a, p1_b) - max(p0_a, p0_b)
+        if ov <= 0.0:
+            return {"parallel": False, "overlap": False}
+        overlaps.append((ov, max(1e-6, min(p1_a - p0_a, p1_b - p0_b))))
+
+    return {
+        "parallel": False,
+        "overlap": True,
+        "axes": overlaps,
+    }
+
+
+def _extract_fill_subpaths(items) -> tuple[bool, list[list[tuple[float, float]]]]:
+    """Convert PDF drawing items to closed polygon subpaths for exact non-rectangular fill tests."""
+    if len(items) == 1 and items[0][0] == "re":
+        return True, []
+    subpaths: list[list[tuple[float, float]]] = []
+    current: list[tuple[float, float]] = []
+
+    def flush() -> None:
+        nonlocal current
+        if len(current) >= 3:
+            if math.hypot(current[0][0] - current[-1][0], current[0][1] - current[-1][1]) <= 1e-4:
+                current = current[:-1]
+            if len(current) >= 3:
+                subpaths.append(current)
+        current = []
+
+    for item in items:
+        kind = item[0]
+        if kind == "re":
+            flush()
+            r = item[1]
+            subpaths.append(
+                [
+                    (float(r.x0), float(r.y0)),
+                    (float(r.x1), float(r.y0)),
+                    (float(r.x1), float(r.y1)),
+                    (float(r.x0), float(r.y1)),
+                ]
+            )
+        elif kind == "qu":
+            flush()
+            q = item[1]
+            subpaths.append(
+                [
+                    (float(q.ul.x), float(q.ul.y)),
+                    (float(q.ur.x), float(q.ur.y)),
+                    (float(q.lr.x), float(q.lr.y)),
+                    (float(q.ll.x), float(q.ll.y)),
+                ]
+            )
+        elif kind == "l":
+            p1 = (float(item[1].x), float(item[1].y))
+            p2 = (float(item[2].x), float(item[2].y))
+            if not current or math.hypot(p1[0] - current[-1][0], p1[1] - current[-1][1]) > 0.05:
+                flush()
+                current = [p1, p2]
+            else:
+                current.append(p2)
+        elif kind == "c":
+            pts = [(float(p.x), float(p.y)) for p in item[1:5]]
+            poly = bezier_points(pts, steps=16)
+            if not current or math.hypot(poly[0][0] - current[-1][0], poly[0][1] - current[-1][1]) > 0.05:
+                flush()
+                current = list(poly)
+            else:
+                current.extend(poly[1:])
+    flush()
+    return False, subpaths
+
+
+def _point_in_fill(
+    px: float, py: float, subpaths: list[list[tuple[float, float]]], even_odd: bool = False
+) -> bool:
+    """Test whether (px, py) lies inside a filled multi-subpath polygon."""
+    if even_odd:
+        inside = False
+        for sp in subpaths:
+            n = len(sp)
+            for i in range(n):
+                x1, y1 = sp[i]
+                x2, y2 = sp[(i + 1) % n]
+                if (y1 > py) != (y2 > py):
+                    x_int = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+                    if px < x_int:
+                        inside = not inside
+        return inside
+
+    winding = 0
+    for sp in subpaths:
+        n = len(sp)
+        for i in range(n):
+            x1, y1 = sp[i]
+            x2, y2 = sp[(i + 1) % n]
+            if y1 <= py:
+                if y2 > py and ((x2 - x1) * (py - y1) - (px - x1) * (y2 - y1)) > 0.0:
+                    winding += 1
+            else:
+                if y2 <= py and ((x2 - x1) * (py - y1) - (px - x1) * (y2 - y1)) < 0.0:
+                    winding -= 1
+    return winding != 0
+
+
+def _fill_geometry_relation(run: dict, fill: dict) -> tuple[bool, bool, float]:
+    """Return (intersects, contained, distance_or_inner_margin) for run against a filled path."""
+    if fill.get("is_single_rect", True) or not fill.get("subpaths"):
+        ox, oy = intersection(run, fill)
+        if ox > 0.0 and oy > 0.0:
+            contained = (
+                fill["x0"] <= run["x0"]
+                and fill["x1"] >= run["x1"]
+                and fill["y0"] <= run["y0"]
+                and fill["y1"] >= run["y1"]
+            )
+            if contained:
+                inner_margin = min(
+                    run["x0"] - fill["x0"],
+                    fill["x1"] - run["x1"],
+                    run["y0"] - fill["y0"],
+                    fill["y1"] - run["y1"],
+                )
+                return True, True, inner_margin
+            return True, False, 0.0
+        return False, False, box_distance(run, fill)
+
+    subpaths = fill["subpaths"]
+    even_odd = bool(fill.get("even_odd", False))
+    rx0, ry0, rx1, ry1 = run["x0"], run["y0"], run["x1"], run["y1"]
+    any_edge_hits = False
+    min_edge_dist = float("inf")
+    for sp in subpaths:
+        n = len(sp)
+        for i in range(n):
+            a = sp[i]
+            b = sp[(i + 1) % n]
+            if _segment_intersects_rect(a[0], a[1], b[0], b[1], rx0, ry0, rx1, ry1):
+                any_edge_hits = True
+                min_edge_dist = 0.0
+            elif not any_edge_hits:
+                d = segment_to_rect_distance({"p1": a, "p2": b}, run)
+                if d < min_edge_dist:
+                    min_edge_dist = d
+
+    corners = ((rx0, ry0), (rx1, ry0), (rx1, ry1), (rx0, ry1))
+    corners_in = [_point_in_fill(cx, cy, subpaths, even_odd) for cx, cy in corners]
+    if all(corners_in) and not any_edge_hits:
+        return True, True, min_edge_dist
+    if any_edge_hits or any(corners_in):
+        return True, False, 0.0
+    return False, False, min_edge_dist
 
 
 def _scale_factor(profile_name: str, page_width: float) -> float:
@@ -285,6 +558,21 @@ def _scale_factor(profile_name: str, page_width: float) -> float:
 # ---------------------------------------------------------------------------
 # Font & Page Extraction (unrotated PDF points)
 # ---------------------------------------------------------------------------
+
+
+def _open_pdf_document(path: Path, pymupdf, label: str = "PDF"):
+    """Open a PDF explicitly as PDF and reject non-PDF files or password-protected PDFs."""
+    try:
+        doc = pymupdf.open(str(path), filetype="pdf")
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"cannot open {label} {path}: {exc}") from exc
+    if not getattr(doc, "is_pdf", False):
+        doc.close()
+        raise RuntimeError(f"{label} is not a valid PDF document: {path}")
+    if getattr(doc, "needs_pass", False):
+        doc.close()
+        raise RuntimeError(f"{label} is password-protected/encrypted and cannot be inspected: {path}")
+    return doc
 
 
 def check_type3_fonts(doc) -> None:
@@ -423,6 +711,7 @@ def _extract_drawings(page) -> tuple[list[dict], list[dict]]:
         if has_fill:
             rect = dr.get("rect")
             if rect is not None and rect.width > 0.0 and rect.height > 0.0:
+                is_single_rect, subpaths = _extract_fill_subpaths(items)
                 fills.append(
                     {
                         "x0": float(rect.x0),
@@ -436,6 +725,9 @@ def _extract_drawings(page) -> tuple[list[dict], list[dict]]:
                         "fill": _color_tuple(dr.get("fill")),
                         "opacity": fill_opacity,
                         "item_kinds": tuple(item[0] for item in items),
+                        "is_single_rect": is_single_rect,
+                        "subpaths": subpaths,
+                        "even_odd": bool(dr.get("even_odd", False)),
                     }
                 )
     return strokes, fills
@@ -585,7 +877,12 @@ def _join_spans_text(spans: list[dict], line_dir: tuple[float, float]) -> str:
     return joined or " ".join(s["text"] for s in spans)
 
 
-def _extract_tables(page, chrome_y_top: float = 0.0, chrome_y_bottom: float | None = None) -> list[dict]:
+def _extract_tables(
+    page,
+    chrome_y_top: float = 0.0,
+    chrome_y_bottom: float | None = None,
+    rot_tuple: tuple[float, float, float, float, float, float] | None = None,
+) -> list[dict]:
     """Detect ruled and geometry-only borderless tables without layout packages."""
     tables: list[dict] = []
     seen_boxes: list[tuple[float, float, float, float]] = []
@@ -618,9 +915,14 @@ def _extract_tables(page, chrome_y_top: float = 0.0, chrome_y_bottom: float | No
                 if verified is None:
                     continue
                 tb, populated_rows, col_count = verified
-            if chrome_y_bottom is not None and tb[1] >= chrome_y_bottom:
+            tb_vis = (
+                _vis_box({"x0": tb[0], "y0": tb[1], "x1": tb[2], "y1": tb[3]}, rot_tuple)
+                if rot_tuple is not None
+                else {"x0": tb[0], "y0": tb[1], "x1": tb[2], "y1": tb[3]}
+            )
+            if chrome_y_bottom is not None and tb_vis["y0"] >= chrome_y_bottom:
                 continue
-            if chrome_y_top > 0 and tb[3] <= chrome_y_top:
+            if chrome_y_top > 0 and tb_vis["y1"] <= chrome_y_top:
                 continue
             # Deduplicate nearly identical table boxes across strategies.
             duplicate = False
@@ -750,38 +1052,83 @@ def extract_page_record(page, page_num: int, pymupdf) -> dict:
     strokes, fills = _extract_drawings(page)
     images = _extract_images(page)
 
-    # Retain visible texttrace operations so same-baseline collisions coalesced by get_text("dict") remain detectable.
+    # Retain visible texttrace operations (split into contiguous non-accent/accent sub-runs)
+    # so same-baseline collisions coalesced by get_text("dict") remain detectable without false accent joins.
     trace_runs: list[dict] = []
-    for t_idx, tr in enumerate(traces):
-        if int(tr.get("type", 0)) == 3 or float(tr.get("opacity", 1.0)) <= 0.01:
+    trace_run_id = 0
+    for tr in traces:
+        tr_type = int(tr.get("type", 0))
+        if tr_type == 3 or float(tr.get("opacity", 1.0)) <= 0.01:
             continue
         chars = [c for c in (tr.get("chars") or ()) if chr(c[0]).strip()]
         if not chars:
             continue
-        t_text = "".join(chr(c[0]) for c in chars).strip()
-        if not t_text:
-            continue
-        x0 = min(float(c[3][0]) for c in chars)
-        y0 = min(float(c[3][1]) for c in chars)
-        x1 = max(float(c[3][2]) for c in chars)
-        y1 = max(float(c[3][3]) for c in chars)
-        if x1 <= x0 or y1 <= y0:
-            continue
         t_dir = _unit_dir(float(tr["dir"][0]), float(tr["dir"][1]))
-        trace_runs.append(
-            {
-                "id": t_idx,
-                "text": t_text,
-                "x0": x0,
-                "y0": y0,
-                "x1": x1,
-                "y1": y1,
-                "origin": (float(chars[0][2][0]), float(chars[0][2][1])),
-                "dir": t_dir,
-                "size": float(tr.get("size", 0.0)),
-                "seqno": int(tr.get("seqno", 0)),
-            }
-        )
+        ux, uy = t_dir
+        nx, ny = -uy, ux
+        t_size = float(tr.get("size", 0.0))
+        t_seqno = int(tr.get("seqno", 0))
+
+        sub_groups: list[list] = []
+        for ch in chars:
+            ch_str = chr(ch[0])
+            ch_is_acc = _is_accent_char(ch_str)
+            if not sub_groups:
+                sub_groups.append([ch])
+                continue
+            prev = sub_groups[-1][-1]
+            prev_is_acc = _is_accent_char(chr(prev[0]))
+            if ch_is_acc != prev_is_acc:
+                sub_groups.append([ch])
+                continue
+            p_orig = prev[2]
+            c_orig = ch[2]
+            delta_n = abs((c_orig[0] - p_orig[0]) * nx + (c_orig[1] - p_orig[1]) * ny)
+            p_u0, p_u1 = _box_projection(
+                {"x0": float(prev[3][0]), "y0": float(prev[3][1]), "x1": float(prev[3][2]), "y1": float(prev[3][3])},
+                ux,
+                uy,
+            )
+            c_u0, _c_u1 = _box_projection(
+                {"x0": float(ch[3][0]), "y0": float(ch[3][1]), "x1": float(ch[3][2]), "y1": float(ch[3][3])},
+                ux,
+                uy,
+            )
+            gap_u = c_u0 - p_u1
+            if delta_n > 0.25 * max(1.0, t_size) or gap_u > 0.75 * max(1.0, t_size) or gap_u < -0.30 * max(1.0, t_size):
+                sub_groups.append([ch])
+            else:
+                sub_groups[-1].append(ch)
+
+        for grp in sub_groups:
+            t_text = "".join(chr(c[0]) for c in grp).strip()
+            if not t_text:
+                continue
+            x0 = min(float(c[3][0]) for c in grp)
+            y0 = min(float(c[3][1]) for c in grp)
+            x1 = max(float(c[3][2]) for c in grp)
+            y1 = max(float(c[3][3]) for c in grp)
+            if x1 <= x0 or y1 <= y0:
+                continue
+            origin = (float(grp[0][2][0]), float(grp[0][2][1]))
+            box = {"x0": x0, "y0": y0, "x1": x1, "y1": y1}
+            trace_runs.append(
+                {
+                    "id": trace_run_id,
+                    "text": t_text,
+                    "x0": x0,
+                    "y0": y0,
+                    "x1": x1,
+                    "y1": y1,
+                    "origin": origin,
+                    "dir": t_dir,
+                    "size": t_size,
+                    "seqno": t_seqno,
+                    "trace_type": tr_type,
+                    "obb": _compute_obb(box, origin, t_dir, t_size),
+                }
+            )
+            trace_run_id += 1
 
     return {
         "page": page_num,
@@ -789,6 +1136,7 @@ def extract_page_record(page, page_num: int, pymupdf) -> dict:
         "height": height,
         "rotation": int(page.rotation),
         "rotation_matrix": page.rotation_matrix,
+        "rot_tuple": _rot_tuple(page),
         "rendered_width": rendered_width,
         "rendered_height": rendered_height,
         "spans": spans,
@@ -891,12 +1239,15 @@ def is_math_overbar(seg: dict, run: dict) -> bool:
     if min(seg_d1, run_d1) - max(seg_d0, run_d0) < 0.45 * min(seg_len, run_len):
         return False
 
-    # Project onto downward normal n = (-uy, ux); overbar sits above the glyph ink top, not across its middle.
+    # Project onto downward normal n = (-uy, ux); overbar must sit cleanly above the glyph ink top.
     nx, ny = -uy, ux
-    run_n0, run_n1 = _box_projection(run, nx, ny)
-    run_h = max(1e-6, run_n1 - run_n0)
+    obb = run.get("obb")
+    if obb is not None:
+        run_n0 = obb["n0"]
+    else:
+        run_n0, _run_n1 = _box_projection(run, nx, ny)
     seg_n = 0.5 * ((p1[0] * nx + p1[1] * ny) + (p2[0] * nx + p2[1] * ny))
-    return (run_n0 - 0.35 * size) <= seg_n <= (run_n0 + 0.12 * run_h)
+    return (run_n0 - 0.35 * size) <= seg_n and (seg_n + seg["half_width"]) <= (run_n0 + 0.05)
 
 
 # ---------------------------------------------------------------------------
@@ -904,28 +1255,77 @@ def is_math_overbar(seg: dict, run: dict) -> bool:
 # ---------------------------------------------------------------------------
 
 
+_ROMAN_RE = re.compile(
+    r"^(?=[ivxlcdm]+$)m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$",
+    re.I,
+)
+_EXPLICIT_COUNTER_RE = re.compile(
+    r"\b(?:page|slide|frame|p\.)\s+(?:\d+|[ivxlcdm]+)(?:\s*(?:of|/)\s*(?:\d+|[ivxlcdm]+))?\b",
+    re.I,
+)
+_RATIO_COUNTER_RE = re.compile(r"\b\d+\s*(?:of|/)\s*\d+\b", re.I)
+_TRAILING_EDGE_COUNTER_RE = re.compile(
+    r"((?:[—–\-|·•:]\s*|\(\s*|\[\s*))(?P<tok>\d+|[ivxlcdm]+)(\s*[\)\]]?\s*)$",
+    re.I,
+)
+_LEADING_EDGE_COUNTER_RE = re.compile(
+    r"^(\s*[\(\[]?\s*)(?P<tok>\d+|[ivxlcdm]+)(\s*(?:[\)\]]\s*|[—–\-|·•:]\s*))",
+    re.I,
+)
+
+
+def _is_counter_token(token: str) -> bool:
+    return token.isdigit() or bool(_ROMAN_RE.fullmatch(token))
+
+
 def _normalize_chrome_text(text: str) -> str:
-    cleaned = re.sub(r"\bpage\s+\d+(?:\s*(?:of|/)\s*\d+)?\b", "<N>", text, flags=re.I)
-    cleaned = re.sub(r"\b\d+\s*/\s*\d+\b", "<N>", cleaned)
-    cleaned = re.sub(r"\b\d+\b", "<N>", cleaned)
+    """Normalize only page-counter tokens (never arbitrary embedded numbers in titles)."""
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    if not cleaned:
+        return ""
+    # Standalone Arabic or Roman page counter (with optional decorative brackets/dashes).
+    bare = re.sub(r"^[\(\[\-–—\s]+|[\)\]\-–—\s]+$", "", cleaned)
+    if bare and _is_counter_token(bare):
+        return "<n>"
+
+    def _replace_explicit(match: re.Match[str]) -> str:
+        parts = re.findall(r"[A-Za-z0-9]+", match.group(0))
+        # Ensure the token after page/slide/frame is digits or a valid Roman numeral.
+        if len(parts) >= 2 and _is_counter_token(parts[1]):
+            return "<n>"
+        return match.group(0)
+
+    cleaned = _EXPLICIT_COUNTER_RE.sub(_replace_explicit, cleaned)
+    cleaned = _RATIO_COUNTER_RE.sub("<n>", cleaned)
+
+    def _replace_edge(match: re.Match[str]) -> str:
+        if _is_counter_token(match.group("tok")):
+            return f"{match.group(1)}<n>{match.group(3)}"
+        return match.group(0)
+
+    cleaned = _TRAILING_EDGE_COUNTER_RE.sub(_replace_edge, cleaned)
+    cleaned = _LEADING_EDGE_COUNTER_RE.sub(_replace_edge, cleaned)
     return re.sub(r"\s+", " ", cleaned).strip().lower()
 
 
 def assign_slide_chrome(pages: list[dict], profile_name: str) -> None:
-    """Identify repeating top/bottom 7% chrome lines and repeated decorative paths/images."""
+    """Identify repeating top/bottom 7% chrome lines and repeated decorative paths/images in visual coords."""
     if profile_name != "beamer":
         return
 
-    # 1. Text chrome across >= 2 slides in outer 7% top/bottom bands.
+    # 1. Text chrome across >= 2 slides in outer 7% top/bottom visual bands.
     if len(pages) >= 2:
-        candidates: list[tuple[int, dict, str, str, float]] = []
+        candidates: list[tuple[int, dict, dict, str, str, float]] = []
         for page in pages:
-            h = page["height"]
-            scale = _scale_factor("beamer", page["width"])
+            rot = page["rot_tuple"]
+            w = page["rendered_width"]
+            h = page["rendered_height"]
+            scale = _scale_factor("beamer", w)
             top_limit = 0.07 * h
             bottom_limit = 0.93 * h
             for line in page["lines"]:
-                mid_y = 0.5 * (line["y0"] + line["y1"])
+                vis = _vis_box(line, rot)
+                mid_y = 0.5 * (vis["y0"] + vis["y1"])
                 if mid_y <= top_limit:
                     band = "top"
                 elif mid_y >= bottom_limit:
@@ -935,26 +1335,26 @@ def assign_slide_chrome(pages: list[dict], profile_name: str) -> None:
                 norm = _normalize_chrome_text(line["text"])
                 if not norm:
                     continue
-                candidates.append((page["page"], line, band, norm, scale))
+                candidates.append((page["page"], line, vis, band, norm, scale))
 
-        # Cluster by (band, norm_text) and matching position across >= 2 distinct pages.
-        by_key: dict[tuple[str, str], list[tuple[int, dict, float]]] = {}
-        for page_num, line, band, norm, scale in candidates:
-            by_key.setdefault((band, norm), []).append((page_num, line, scale))
+        # Cluster by (band, norm_text) and matching visual position across >= 2 distinct pages.
+        by_key: dict[tuple[str, str], list[tuple[int, dict, dict, float]]] = {}
+        for page_num, line, vis, band, norm, scale in candidates:
+            by_key.setdefault((band, norm), []).append((page_num, line, vis, scale))
 
         for (band, _norm), items in by_key.items():
-            if len({p for p, _, _ in items}) < 2:
+            if len({p for p, _, _, _ in items}) < 2:
                 continue
-            clusters: list[list[tuple[int, dict, float]]] = []
+            clusters: list[list[tuple[int, dict, dict, float]]] = []
             for item in items:
-                p_num, line, scale = item
+                p_num, _line, vis, scale = item
                 y_tol = 2.5 * scale
                 x_tol = 4.5 * scale
                 placed = False
                 for cluster in clusters:
-                    ref_line = cluster[0][1]
-                    same_y = abs(line["y0"] - ref_line["y0"]) <= y_tol and abs(line["y1"] - ref_line["y1"]) <= y_tol
-                    same_x = abs(line["x0"] - ref_line["x0"]) <= x_tol or abs(line["x1"] - ref_line["x1"]) <= x_tol
+                    ref_vis = cluster[0][2]
+                    same_y = abs(vis["y0"] - ref_vis["y0"]) <= y_tol and abs(vis["y1"] - ref_vis["y1"]) <= y_tol
+                    same_x = abs(vis["x0"] - ref_vis["x0"]) <= x_tol or abs(vis["x1"] - ref_vis["x1"]) <= x_tol
                     if same_y and same_x:
                         cluster.append(item)
                         placed = True
@@ -962,19 +1362,20 @@ def assign_slide_chrome(pages: list[dict], profile_name: str) -> None:
                 if not placed:
                     clusters.append([item])
             for cluster in clusters:
-                if len({p for p, _, _ in cluster}) >= 2:
-                    for _, line, _ in cluster:
+                if len({p for p, _, _, _ in cluster}) >= 2:
+                    for _, line, _, _ in cluster:
                         line["is_chrome"] = True
                         line["chrome_band"] = band
                         for span in line["spans"]:
                             span["is_chrome"] = True
 
-        # Record reserved inner chrome edges per page.
+        # Record reserved inner chrome edges per page in visual coordinates.
         for page in pages:
-            top_lines = [ln for ln in page["lines"] if ln.get("is_chrome") and ln.get("chrome_band") == "top"]
-            bottom_lines = [ln for ln in page["lines"] if ln.get("is_chrome") and ln.get("chrome_band") == "bottom"]
-            page["chrome_top_edge"] = max((ln["y1"] for ln in top_lines), default=None)
-            page["chrome_bottom_edge"] = min((ln["y0"] for ln in bottom_lines), default=None)
+            rot = page["rot_tuple"]
+            top_lines = [_vis_box(ln, rot) for ln in page["lines"] if ln.get("is_chrome") and ln.get("chrome_band") == "top"]
+            bottom_lines = [_vis_box(ln, rot) for ln in page["lines"] if ln.get("is_chrome") and ln.get("chrome_band") == "bottom"]
+            page["chrome_top_edge"] = max((v["y1"] for v in top_lines), default=None)
+            page["chrome_bottom_edge"] = min((v["y0"] for v in bottom_lines), default=None)
 
     # 2. Mark repeated decorative drawings/images and full-page backgrounds so G13 ignores them.
     if len(pages) >= 2:
@@ -983,33 +1384,38 @@ def assign_slide_chrome(pages: list[dict], profile_name: str) -> None:
         image_sig_pages: dict[tuple, set[int]] = {}
         for page in pages:
             pnum = page["page"]
+            rot = page["rot_tuple"]
             for fill in page["fills"]:
+                vf = _vis_box(fill, rot)
                 sig = (
-                    round(fill["x0"], 0),
-                    round(fill["y0"], 0),
-                    round(fill["x1"], 0),
-                    round(fill["y1"], 0),
+                    round(vf["x0"], 0),
+                    round(vf["y0"], 0),
+                    round(vf["x1"], 0),
+                    round(vf["y1"], 0),
                     tuple(round(c, 2) for c in fill["fill"]) if fill["fill"] else None,
                 )
                 fill["_repeat_sig"] = sig
                 fill_sig_pages.setdefault(sig, set()).add(pnum)
             for seg in page["strokes"]:
+                vp1 = _vis_point(seg["p1"], rot)
+                vp2 = _vis_point(seg["p2"], rot)
                 sig = (
-                    round(seg["p1"][0], 0),
-                    round(seg["p1"][1], 0),
-                    round(seg["p2"][0], 0),
-                    round(seg["p2"][1], 0),
+                    round(vp1[0], 0),
+                    round(vp1[1], 0),
+                    round(vp2[0], 0),
+                    round(vp2[1], 0),
                     round(seg["stroke_width"], 1),
                     tuple(round(c, 2) for c in seg["color"]) if seg["color"] else None,
                 )
                 seg["_repeat_sig"] = sig
                 stroke_sig_pages.setdefault(sig, set()).add(pnum)
             for img in page["images"]:
+                vi = _vis_box(img, rot)
                 sig = (
-                    round(img["x0"], 0),
-                    round(img["y0"], 0),
-                    round(img["x1"], 0),
-                    round(img["y1"], 0),
+                    round(vi["x0"], 0),
+                    round(vi["y0"], 0),
+                    round(vi["x1"], 0),
+                    round(vi["y1"], 0),
                     img["width_px"],
                     img["height_px"],
                     img["digest"],
@@ -1018,10 +1424,13 @@ def assign_slide_chrome(pages: list[dict], profile_name: str) -> None:
                 image_sig_pages.setdefault(sig, set()).add(pnum)
 
         for page in pages:
-            w, h = page["width"], page["height"]
+            rot = page["rot_tuple"]
+            w, h = page["rendered_width"], page["rendered_height"]
             for fill in page["fills"]:
-                in_band = fill["y1"] <= 0.15 * h or fill["y0"] >= 0.88 * h
-                small_or_bar = fill["width"] <= 0.20 * w or fill["height"] <= 0.15 * h
+                vf = _vis_box(fill, rot)
+                fw, fh = vf["x1"] - vf["x0"], vf["y1"] - vf["y0"]
+                in_band = vf["y1"] <= 0.15 * h or vf["y0"] >= 0.88 * h
+                small_or_bar = fw <= 0.20 * w or fh <= 0.15 * h
                 fill["is_repeated_chrome"] = (
                     len(fill_sig_pages.get(fill.get("_repeat_sig"), ())) >= 2
                     and (in_band or small_or_bar)
@@ -1031,15 +1440,17 @@ def assign_slide_chrome(pages: list[dict], profile_name: str) -> None:
             for seg in page["strokes"]:
                 drawing_counts[seg["drawing_index"]] = drawing_counts.get(seg["drawing_index"], 0) + 1
             for seg in page["strokes"]:
-                in_band = seg["y1"] <= 0.15 * h or seg["y0"] >= 0.88 * h
+                vs = _vis_box(seg, rot)
+                in_band = vs["y1"] <= 0.15 * h or vs["y0"] >= 0.88 * h
                 simple_rule = drawing_counts.get(seg["drawing_index"], 1) <= 2
                 seg["is_repeated_chrome"] = (
                     len(stroke_sig_pages.get(seg.get("_repeat_sig"), ())) >= 2
                     and (in_band or simple_rule)
                 )
             for img in page["images"]:
-                in_band = img["y1"] <= 0.15 * h or img["y0"] >= 0.88 * h
-                small_logo = (img["x1"] - img["x0"]) <= 0.20 * w and (img["y1"] - img["y0"]) <= 0.20 * h
+                vi = _vis_box(img, rot)
+                in_band = vi["y1"] <= 0.15 * h or vi["y0"] >= 0.88 * h
+                small_logo = (vi["x1"] - vi["x0"]) <= 0.20 * w and (vi["y1"] - vi["y0"]) <= 0.20 * h
                 img["is_repeated_chrome"] = (
                     len(image_sig_pages.get(img.get("_repeat_sig"), ())) >= 2
                     and (in_band or small_logo)
@@ -1062,11 +1473,19 @@ def _build_text_runs(page: dict) -> list[dict]:
         for span in line["spans"]:
             if span["is_chrome"]:
                 continue
-            s_d0, s_d1 = _box_projection(span, ux, uy)
+            span_obb = _compute_obb(span, span["origin"], span["dir"], span["size"])
+            s_d0, s_d1 = span_obb["u0"], span_obb["u1"]
             s_orig_n = span["origin"][0] * nx + span["origin"][1] * ny
+            span_is_accent = _is_accent_text(span["text"])
             can_merge = False
-            if current is not None and not span["is_attached_script"] and not current["is_attached_script"]:
-                c_d0, c_d1 = _box_projection(current, ux, uy)
+            if (
+                current is not None
+                and not span["is_attached_script"]
+                and not current["is_attached_script"]
+                and not span_is_accent
+                and not _is_accent_text(current["text"])
+            ):
+                c_d0, c_d1 = current["obb"]["u0"], current["obb"]["u1"]
                 c_orig_n = current["origin"][0] * nx + current["origin"][1] * ny
                 same_baseline = abs(s_orig_n - c_orig_n) <= 0.18 * min(span["size"], current["size"])
                 gap_d = s_d0 - c_d1
@@ -1080,6 +1499,14 @@ def _build_text_runs(page: dict) -> list[dict]:
                 current["y0"] = min(current["y0"], span["y0"])
                 current["x1"] = max(current["x1"], span["x1"])
                 current["y1"] = max(current["y1"], span["y1"])
+                current["obb"] = {
+                    "u": current["obb"]["u"],
+                    "n": current["obb"]["n"],
+                    "u0": min(current["obb"]["u0"], span_obb["u0"]),
+                    "u1": max(current["obb"]["u1"], span_obb["u1"]),
+                    "n0": min(current["obb"]["n0"], span_obb["n0"]),
+                    "n1": max(current["obb"]["n1"], span_obb["n1"]),
+                }
                 current["text"] = _join_spans_text(current["spans"], line["dir"])
                 seqnos = [s["seqno"] for s in current["spans"] if s["seqno"] is not None]
                 current["seqno"] = min(seqnos) if seqnos else None
@@ -1097,11 +1524,34 @@ def _build_text_runs(page: dict) -> list[dict]:
                     "size": span["size"],
                     "seqno": span["seqno"],
                     "is_attached_script": span["is_attached_script"],
+                    "obb": span_obb,
                     "spans": [span],
                 }
                 runs.append(current)
                 run_id += 1
     return runs
+
+
+def _runs_are_accent_pair(first: dict, second: dict) -> bool:
+    """True when one run is a combining/accent/macron glyph positioned over its base glyph."""
+    first_acc = _is_accent_text(first["text"])
+    second_acc = _is_accent_text(second["text"])
+    if first_acc == second_acc:
+        return False
+    acc, base = (first, second) if first_acc else (second, first)
+    ux, uy = base["dir"]
+    if ux * acc["dir"][0] + uy * acc["dir"][1] < 0.98:
+        return False
+    base_size = max(1.0, base["size"])
+    if acc["size"] > 1.25 * base_size:
+        return False
+    nx, ny = -uy, ux
+    delta_n = (acc["origin"][0] - base["origin"][0]) * nx + (acc["origin"][1] - base["origin"][1]) * ny
+    if not (-0.85 * base_size <= delta_n <= 0.30 * base_size):
+        return False
+    a_obb = acc["obb"]
+    b_obb = base["obb"]
+    return min(a_obb["u1"], b_obb["u1"]) > max(a_obb["u0"], b_obb["u0"])
 
 
 def _runs_are_attached_script_pair(first: dict, second: dict, attached_pairs: set[tuple[int, int]]) -> bool:
@@ -1125,8 +1575,8 @@ def _same_baseline_ordinary_boundary(first: dict, second: dict) -> bool:
     n2 = second["origin"][0] * nx + second["origin"][1] * ny
     if abs(n1 - n2) > 0.20 * min(first["size"], second["size"]):
         return False
-    a0, a1 = _box_projection(first, ux, uy)
-    b0, b1 = _box_projection(second, ux, uy)
+    a0, a1 = first["obb"]["u0"], first["obb"]["u1"]
+    b0, b1 = second["obb"]["u0"], second["obb"]["u1"]
     ov_d = max(0.0, min(a1, b1) - max(a0, b0))
     min_len = min(max(1e-6, a1 - a0), max(1e-6, b1 - b0))
     return ov_d <= max(0.6, 0.12 * min_len)
@@ -1137,25 +1587,27 @@ def inspect_page_text_and_edges(
 ) -> list[dict]:
     issues: list[dict] = []
     profile = PROFILES[profile_name]
-    scale = _scale_factor(profile_name, page["width"])
-    width, height = page["width"], page["height"]
+    rot = page["rot_tuple"]
+    width, height = page["rendered_width"], page["rendered_height"]
+    scale = _scale_factor(profile_name, width)
 
-    # 1. Out-of-crop overflow, outer edge insets, and Beamer chrome collisions.
+    # 1. Out-of-crop overflow, outer edge insets, and Beamer chrome collisions (in visual display coords).
     for line in page["lines"]:
+        vis = _vis_box(line, rot)
         overflow_edges: list[str] = []
         overflow_amt = 0.0
-        if line["x0"] < -0.5:
+        if vis["x0"] < -0.5:
             overflow_edges.append("left")
-            overflow_amt = max(overflow_amt, -line["x0"])
-        if line["y0"] < -0.5:
+            overflow_amt = max(overflow_amt, -vis["x0"])
+        if vis["y0"] < -0.5:
             overflow_edges.append("top")
-            overflow_amt = max(overflow_amt, -line["y0"])
-        if line["x1"] > width + 0.5:
+            overflow_amt = max(overflow_amt, -vis["y0"])
+        if vis["x1"] > width + 0.5:
             overflow_edges.append("right")
-            overflow_amt = max(overflow_amt, line["x1"] - width)
-        if line["y1"] > height + 0.5:
+            overflow_amt = max(overflow_amt, vis["x1"] - width)
+        if vis["y1"] > height + 0.5:
             overflow_edges.append("bottom")
-            overflow_amt = max(overflow_amt, line["y1"] - height)
+            overflow_amt = max(overflow_amt, vis["y1"] - height)
         if overflow_edges:
             issues.append(
                 {
@@ -1175,7 +1627,7 @@ def inspect_page_text_and_edges(
         if profile_name == "beamer":
             top_chrome = page["chrome_top_edge"]
             bottom_chrome = page["chrome_bottom_edge"]
-            if bottom_chrome is not None and line["y1"] > bottom_chrome + 0.5:
+            if bottom_chrome is not None and vis["y1"] > bottom_chrome + 0.5:
                 issues.append(
                     {
                         "severity": "warning",
@@ -1183,10 +1635,10 @@ def inspect_page_text_and_edges(
                         "page": page["page"],
                         "text": line["text"],
                         "zone": "footer",
-                        "overlap_points": round(line["y1"] - bottom_chrome, 2),
+                        "overlap_points": round(vis["y1"] - bottom_chrome, 2),
                     }
                 )
-            elif top_chrome is not None and line["y0"] < top_chrome - 0.5:
+            elif top_chrome is not None and vis["y0"] < top_chrome - 0.5:
                 issues.append(
                     {
                         "severity": "warning",
@@ -1194,16 +1646,16 @@ def inspect_page_text_and_edges(
                         "page": page["page"],
                         "text": line["text"],
                         "zone": "header",
-                        "overlap_points": round(top_chrome - line["y0"], 2),
+                        "overlap_points": round(top_chrome - vis["y0"], 2),
                     }
                 )
             edge_x = profile["edge_margin_x"] * scale
             edge_y = profile["edge_margin_y"] * scale
             if (
-                line["x0"] < edge_x - 0.5
-                or width - line["x1"] < edge_x - 0.5
-                or line["y0"] < edge_y - 0.5
-                or height - line["y1"] < edge_y - 0.5
+                vis["x0"] < edge_x - 0.5
+                or width - vis["x1"] < edge_x - 0.5
+                or vis["y0"] < edge_y - 0.5
+                or height - vis["y1"] < edge_y - 0.5
             ):
                 issues.append(
                     {
@@ -1216,10 +1668,10 @@ def inspect_page_text_and_edges(
         else:
             margin = profile["edge_margin"]
             if (
-                line["x0"] < margin
-                or line["y0"] < margin
-                or width - line["x1"] < margin
-                or height - line["y1"] < margin
+                vis["x0"] < margin
+                or vis["y0"] < margin
+                or width - vis["x1"] < margin
+                or height - vis["y1"] < margin
             ):
                 issues.append(
                     {
@@ -1230,25 +1682,66 @@ def inspect_page_text_and_edges(
                     }
                 )
 
-    # 2. Disjoint text-run intersections and tight clearance in both axes (including 1-char labels).
+    # 2. Disjoint text-run intersections and tight clearance via OBB / SAT (including rotated & 1-char labels).
     runs = _build_text_runs(page)
     min_gap = profile["minimum_gap"] * scale
     for idx, first in enumerate(runs):
-        w1 = max(1e-6, first["x1"] - first["x0"])
-        h1 = max(1e-6, first["y1"] - first["y0"])
         for second in runs[idx + 1 :]:
             if _runs_are_attached_script_pair(first, second, attached_pairs):
                 continue
+            if _runs_are_accent_pair(first, second):
+                continue
             if _same_baseline_ordinary_boundary(first, second):
                 continue
-            w2 = max(1e-6, second["x1"] - second["x0"])
-            h2 = max(1e-6, second["y1"] - second["y0"])
-            min_w = min(w1, w2)
-            min_h = min(h1, h2)
-            ox, oy = intersection(first, second)
-
-            if ox > 0.0 and oy > 0.0:
-                if ox >= max(0.5, 0.20 * min_w) and oy >= max(0.5, 0.25 * min_h):
+            rel = _obb_relation(first["obb"], second["obb"])
+            if rel["parallel"]:
+                ov_u, ov_n = rel["ov_u"], rel["ov_n"]
+                min_len, min_h = rel["min_len"], rel["min_h"]
+                if rel["overlap"]:
+                    if ov_u >= max(0.5, 0.20 * min_len) and ov_n >= max(0.5, 0.25 * min_h):
+                        issues.append(
+                            {
+                                "severity": "error",
+                                "code": "text_overlap",
+                                "page": page["page"],
+                                "text": [first["text"], second["text"]],
+                                "overlap_points": [round(ov_u, 2), round(ov_n, 2)],
+                            }
+                        )
+                        continue
+                # Tight perpendicular clearance (vertical for horizontal text, horizontal for 90-deg text).
+                if ov_u >= 0.25 * min_len and 0.0 <= rel["gap_n"] < min_gap:
+                    axis = "vertical" if abs(first["dir"][0]) >= 0.7 else "horizontal"
+                    issues.append(
+                        {
+                            "severity": "warning",
+                            "code": "tight_text_clearance",
+                            "page": page["page"],
+                            "text": [first["text"], second["text"]],
+                            "axis": axis,
+                            "gap_points": round(rel["gap_n"], 2),
+                        }
+                    )
+                    continue
+                # Tight along-baseline clearance.
+                if ov_n >= 0.25 * min_h and 0.0 <= rel["gap_u"] < min_gap:
+                    axis = "horizontal" if abs(first["dir"][0]) >= 0.7 else "vertical"
+                    issues.append(
+                        {
+                            "severity": "warning",
+                            "code": "tight_text_clearance",
+                            "page": page["page"],
+                            "text": [first["text"], second["text"]],
+                            "axis": axis,
+                            "gap_points": round(rel["gap_u"], 2),
+                        }
+                    )
+            elif rel["overlap"]:
+                axes = rel["axes"]
+                a_hit = axes[0][0] >= max(0.5, 0.20 * axes[0][1]) and axes[1][0] >= max(0.5, 0.25 * axes[1][1])
+                b_hit = axes[2][0] >= max(0.5, 0.20 * axes[2][1]) and axes[3][0] >= max(0.5, 0.25 * axes[3][1])
+                if a_hit or b_hit:
+                    ox, oy = intersection(first, second)
                     issues.append(
                         {
                             "severity": "error",
@@ -1256,38 +1749,6 @@ def inspect_page_text_and_edges(
                             "page": page["page"],
                             "text": [first["text"], second["text"]],
                             "overlap_points": [round(ox, 2), round(oy, 2)],
-                        }
-                    )
-                    continue
-
-            # Tight vertical clearance (when horizontally overlapping).
-            if ox >= 0.25 * min_w:
-                vgap = max(first["y0"], second["y0"]) - min(first["y1"], second["y1"])
-                if 0.0 <= vgap < min_gap:
-                    issues.append(
-                        {
-                            "severity": "warning",
-                            "code": "tight_text_clearance",
-                            "page": page["page"],
-                            "text": [first["text"], second["text"]],
-                            "axis": "vertical",
-                            "gap_points": round(vgap, 2),
-                        }
-                    )
-                    continue
-
-            # Tight horizontal clearance (when vertically overlapping).
-            if oy >= 0.25 * min_h:
-                hgap = max(first["x0"], second["x0"]) - min(first["x1"], second["x1"])
-                if 0.0 <= hgap < min_gap:
-                    issues.append(
-                        {
-                            "severity": "warning",
-                            "code": "tight_text_clearance",
-                            "page": page["page"],
-                            "text": [first["text"], second["text"]],
-                            "axis": "horizontal",
-                            "gap_points": round(hgap, 2),
                         }
                     )
 
@@ -1302,23 +1763,26 @@ def inspect_page_text_and_edges(
     for idx, first in enumerate(trace_runs):
         ux, uy = first["dir"]
         nx, ny = -uy, ux
-        a_d0, a_d1 = _box_projection(first, ux, uy)
-        a_n0, a_n1 = _box_projection(first, nx, ny)
-        a_len = max(1e-6, a_d1 - a_d0)
-        a_h = max(1e-6, a_n1 - a_n0)
         for second in trace_runs[idx + 1 :]:
             if ux * second["dir"][0] + uy * second["dir"][1] < 0.98:
                 continue
-            b_d0, b_d1 = _box_projection(second, ux, uy)
-            b_n0, b_n1 = _box_projection(second, nx, ny)
-            b_len = max(1e-6, b_d1 - b_d0)
-            b_h = max(1e-6, b_n1 - b_n0)
-            ov_d = max(0.0, min(a_d1, b_d1) - max(a_d0, b_d0))
-            ov_n = max(0.0, min(a_n1, b_n1) - max(a_n0, b_n0))
-            if ov_d <= 0.0 or ov_n <= 0.0:
+            # Do not collide a single fill+stroke text operation (type 0 + type 1 at same origin) with itself.
+            if (
+                {first["trace_type"], second["trace_type"]} == {0, 1}
+                and first["text"] == second["text"]
+                and abs(first["seqno"] - second["seqno"]) <= 1
+                and math.hypot(first["origin"][0] - second["origin"][0], first["origin"][1] - second["origin"][1]) <= 0.5
+                and abs(first["size"] - second["size"]) <= 0.5
+            ):
                 continue
+            if _runs_are_accent_pair(first, second):
+                continue
+            rel = _obb_relation(first["obb"], second["obb"])
+            if not (rel["parallel"] and rel["overlap"]):
+                continue
+            ov_d, ov_n = rel["ov_u"], rel["ov_n"]
             # Require genuine overlap along the reading axis (not just ascender/descender touch).
-            if ov_d < max(0.75, 0.25 * min(a_len, b_len)) or ov_n < 0.45 * min(a_h, b_h):
+            if ov_d < max(0.75, 0.25 * rel["min_len"]) or ov_n < 0.45 * rel["min_h"]:
                 continue
             # Skip if this pair is an attached script (one much smaller and baseline-shifted).
             small_r, big_r = (first, second) if first["size"] <= second["size"] else (second, first)
@@ -1333,7 +1797,6 @@ def inspect_page_text_and_edges(
             if pair_key in reported_overlap_pairs:
                 continue
             # Skip if already reported as part of a larger span overlap covering these exact boxes.
-            ox, oy = intersection(first, second)
             if any(
                 item["code"] == "text_overlap"
                 and first["text"] in " ".join(item["text"])
@@ -1348,7 +1811,7 @@ def inspect_page_text_and_edges(
                     "code": "text_overlap",
                     "page": page["page"],
                     "text": [first["text"], second["text"]],
-                    "overlap_points": [round(ox, 2), round(oy, 2)],
+                    "overlap_points": [round(ov_d, 2), round(ov_n, 2)],
                 }
             )
     return issues
@@ -1358,7 +1821,7 @@ def inspect_graphic_clearance(page: dict, profile_name: str) -> list[dict]:
     """Check text runs against strokes, filled interiors, and embedded images with paint-order panel exemption."""
     issues: list[dict] = []
     profile = PROFILES[profile_name]
-    scale = _scale_factor(profile_name, page["width"])
+    scale = _scale_factor(profile_name, page["rendered_width"])
     min_gap = profile["graphic_gap"] * scale
     runs = _build_text_runs(page)
 
@@ -1393,7 +1856,8 @@ def inspect_graphic_clearance(page: dict, profile_name: str) -> list[dict]:
                     if best_tight is None or clearance < best_tight[0]:
                         best_tight = (clearance, "stroke", {"stroke_width": round(seg["stroke_width"], 2)})
 
-        # B. Filled interiors (exempt full-canvas fills & padded containing panels painted BEFORE text).
+        # B. Filled interiors (exempt full-canvas fills & padded containing panels painted BEFORE text;
+        #    evaluate actual polygon/curve geometry for non-rectangular fills).
         for fill in page["fills"]:
             if (
                 fill["x1"] < run["x0"] - min_gap
@@ -1405,38 +1869,24 @@ def inspect_graphic_clearance(page: dict, profile_name: str) -> list[dict]:
             painted_before = run["seqno"] is None or fill["seqno"] < run["seqno"]
             if painted_before and _is_full_canvas(fill, page["width"], page["height"]):
                 continue
-            ox, oy = intersection(run, fill)
-            if ox > 0.0 and oy > 0.0:
-                contained = (
-                    fill["x0"] <= run["x0"]
-                    and fill["x1"] >= run["x1"]
-                    and fill["y0"] <= run["y0"]
-                    and fill["y1"] >= run["y1"]
-                )
+            intersects, contained, geom_dist = _fill_geometry_relation(run, fill)
+            if intersects:
                 if contained and painted_before:
-                    inner_margin = min(
-                        run["x0"] - fill["x0"],
-                        fill["x1"] - run["x1"],
-                        run["y0"] - fill["y0"],
-                        fill["y1"] - run["y1"],
-                    )
-                    if inner_margin >= min_gap:
+                    if geom_dist >= min_gap:
                         continue  # Padded containing panel painted behind text: exempt!
-                    if best_tight is None or inner_margin < best_tight[0]:
-                        best_tight = (inner_margin, "fill", {"occluding": False})
+                    if best_tight is None or geom_dist < best_tight[0]:
+                        best_tight = (geom_dist, "fill", {"occluding": False})
                 else:
                     # Partial intersection OR late occluding fill painted after text.
                     occluding = not painted_before
                     cand = (0.0, "fill", {"occluding": occluding})
                     if best_overlap is None:
                         best_overlap = cand
-            else:
-                dist = box_distance(run, fill)
-                if dist < min_gap:
-                    # Only flag when aligned on at least one axis.
-                    if ox >= 0.15 * rw or oy >= 0.15 * rh:
-                        if best_tight is None or dist < best_tight[0]:
-                            best_tight = (dist, "fill", {"occluding": False})
+            elif geom_dist < min_gap:
+                ox, oy = intersection(run, fill)
+                if not fill.get("is_single_rect", True) or ox >= 0.15 * rw or oy >= 0.15 * rh:
+                    if best_tight is None or geom_dist < best_tight[0]:
+                        best_tight = (geom_dist, "fill", {"occluding": False})
 
         # C. Embedded images (exempt full-canvas background images).
         for img in page["images"]:
@@ -1507,9 +1957,40 @@ def inspect_embedded_images(pages: list[dict], profile_name: str) -> list[dict]:
     return issues
 
 
+def _is_perimeter_frame_border(segs: list[dict], box: dict, page: dict) -> bool:
+    """True when stroke segments form only an axis-aligned slide/panel border rather than plot/diagram art."""
+    x0, y0, x1, y1 = box["x0"], box["y0"], box["x1"], box["y1"]
+    for s in segs:
+        p1, p2 = s["p1"], s["p2"]
+        pad = max(1.5, s["half_width"] + 1.0)
+        is_vert = abs(p1[0] - p2[0]) <= 0.5
+        is_horiz = abs(p1[1] - p2[1]) <= 0.5
+        if not (is_vert or is_horiz):
+            return False
+        on_edge = (
+            (is_vert and (abs(p1[0] - x0) <= pad or abs(p1[0] - x1) <= pad))
+            or (is_horiz and (abs(p1[1] - y0) <= pad or abs(p1[1] - y1) <= pad))
+        )
+        if not on_edge:
+            return False
+
+    w, h = x1 - x0, y1 - y0
+    if w >= 0.80 * page["width"] and h >= 0.80 * page["height"]:
+        return True
+    wraps_text = any(
+        not ln["is_chrome"]
+        and x0 - 1.0 <= ln["x0"]
+        and x1 + 1.0 >= ln["x1"]
+        and y0 - 1.0 <= ln["y0"]
+        and y1 + 1.0 >= ln["y1"]
+        for ln in page["lines"]
+    )
+    return wraps_text
+
+
 def _content_artwork_boxes(page: dict, profile_name: str) -> list[dict]:
     """Return bounding boxes of non-chrome, non-backdrop content artwork (images + vector artwork)."""
-    scale = _scale_factor(profile_name, page["width"])
+    scale = _scale_factor(profile_name, page["rendered_width"])
     boxes: list[dict] = []
     for img in page["images"]:
         if img.get("is_repeated_chrome") or _is_full_canvas(img, page["width"], page["height"]):
@@ -1524,31 +2005,46 @@ def _content_artwork_boxes(page: dict, profile_name: str) -> list[dict]:
             continue
         drawing_groups.setdefault(seg["drawing_index"], []).append(seg)
 
-    non_chrome_segments = [s for s in page["strokes"] if not s.get("is_repeated_chrome")]
+    border_drawing_ids: set[int] = set()
     # Count artwork regions from multi-segment drawings or non-trivial curved/2D paths.
-    for _didx, segs in drawing_groups.items():
+    for didx, segs in drawing_groups.items():
         x0 = min(s["x0"] for s in segs)
         y0 = min(s["y0"] for s in segs)
         x1 = max(s["x1"] for s in segs)
         y1 = max(s["y1"] for s in segs)
+        box = {"x0": x0, "y0": y0, "x1": x1, "y1": y1}
+        if _is_perimeter_frame_border(segs, box, page):
+            border_drawing_ids.add(didx)
+            continue
         w, h = x1 - x0, y1 - y0
         if w >= 20.0 * scale and h >= 20.0 * scale and len(segs) >= 2:
-            boxes.append({"x0": x0, "y0": y0, "x1": x1, "y1": y1})
+            boxes.append(box)
 
+    non_chrome_segments = [
+        s
+        for s in page["strokes"]
+        if not s.get("is_repeated_chrome") and s["drawing_index"] not in border_drawing_ids
+    ]
     # Also treat dense clusters of separate single-line drawings (e.g. Matplotlib/PyMuPDF plot primitives).
     if not boxes and len(non_chrome_segments) >= 3:
         non_rule_segs = [
             s
             for s in non_chrome_segments
             if not (abs(s["p1"][1] - s["p2"][1]) <= 1.0 and s["length"] >= 0.75 * page["width"])
+            and not (abs(s["p1"][0] - s["p2"][0]) <= 1.0 and s["length"] >= 0.75 * page["height"])
         ]
         if len(non_rule_segs) >= 3:
             x0 = min(s["x0"] for s in non_rule_segs)
             y0 = min(s["y0"] for s in non_rule_segs)
             x1 = max(s["x1"] for s in non_rule_segs)
             y1 = max(s["y1"] for s in non_rule_segs)
-            if (x1 - x0) >= 25.0 * scale and (y1 - y0) >= 20.0 * scale:
-                boxes.append({"x0": x0, "y0": y0, "x1": x1, "y1": y1})
+            box = {"x0": x0, "y0": y0, "x1": x1, "y1": y1}
+            if (
+                (x1 - x0) >= 25.0 * scale
+                and (y1 - y0) >= 20.0 * scale
+                and not _is_perimeter_frame_border(non_rule_segs, box, page)
+            ):
+                boxes.append(box)
 
     # Non-backdrop fills (e.g. bar-chart bars or filled shapes that do not just wrap text).
     non_backdrop_fills: list[dict] = []
@@ -1589,7 +2085,8 @@ def _content_artwork_boxes(page: dict, profile_name: str) -> list[dict]:
 def inspect_font_size_floors(page: dict, profile_name: str) -> list[dict]:
     """Warn on non-chrome, non-script text below profile body/figure-label size floors."""
     profile = PROFILES[profile_name]
-    scale = _scale_factor(profile_name, page["width"])
+    scale = _scale_factor(profile_name, page["rendered_width"])
+    rot = page["rot_tuple"]
     body_floor = profile["min_body_pt"] * scale
     label_floor = profile["min_label_pt"] * scale
     tol = 0.15 * scale  # Accommodates TeX pt (72/72.27 bp = 0.9963 bp) rounding.
@@ -1606,8 +2103,9 @@ def inspect_font_size_floors(page: dict, profile_name: str) -> list[dict]:
         eligible = [s for s in line["spans"] if not s["is_chrome"] and not s["is_attached_script"]]
         if not eligible:
             continue
-        # Classify line as figure/table label if rotated or near content artwork/table.
-        is_rotated = abs(line["dir"][1]) > 0.2
+        # Classify line as figure/table label if visually rotated or near content artwork/table.
+        vis_d = _vis_dir(line["dir"], rot)
+        is_rotated = abs(vis_d[1]) > 0.2
         near_artwork = any(box_distance(line, box) <= proximity for box in artwork)
         near_table = any(box_distance(line, tbl) <= table_proximity for tbl in tables)
         is_label = profile_name == "standalone" or is_rotated or near_artwork or near_table
@@ -1685,76 +2183,86 @@ def _median(values: list[float]) -> float:
 
 
 def _infer_slide_title(page: dict) -> tuple[dict | None, str]:
-    """Infer slide title from the first distinctive larger line near the top; return (title, status)."""
-    scale = _scale_factor("beamer", page["width"])
+    """Infer slide title from the first distinctive larger line near the visual top; return (title, status)."""
+    rot = page["rot_tuple"]
+    vis_w = page["rendered_width"]
+    vis_h = page["rendered_height"]
+    scale = _scale_factor("beamer", vis_w)
     top_bound = page["chrome_top_edge"] or 0.0
-    max_title_y = 0.30 * page["height"]
-    audience_lines = [
-        ln for ln in page["lines"] if not ln["is_chrome"] and abs(ln["dir"][1]) < 0.2
-    ]
-    if not audience_lines:
+    max_title_y = 0.30 * vis_h
+
+    audience_items: list[tuple[dict, dict, tuple[float, float]]] = []
+    for ln in page["lines"]:
+        if ln["is_chrome"]:
+            continue
+        vis_d = _vis_dir(ln["dir"], rot)
+        if abs(vis_d[1]) >= 0.2:
+            continue
+        audience_items.append((ln, _vis_box(ln, rot), _vis_point(ln["origin"], rot)))
+
+    if not audience_items:
         return None, "missing"
 
     top_candidates = sorted(
-        (ln for ln in audience_lines if ln["y0"] >= top_bound - 0.5 and ln["y0"] <= max_title_y),
-        key=lambda ln: (round(ln["y0"], 1), ln["x0"]),
+        (item for item in audience_items if item[1]["y0"] >= top_bound - 0.5 and item[1]["y0"] <= max_title_y),
+        key=lambda item: (round(item[1]["y0"], 1), item[1]["x0"]),
     )
     if not top_candidates:
         return None, "missing"
 
     # Estimate body size from lines below the first top candidate (or all audience lines).
-    first_y = top_candidates[0]["y0"]
-    later_sizes = [ln["size"] for ln in audience_lines if ln["y0"] > first_y + 1.5 * top_candidates[0]["size"]]
-    body_size = _median(later_sizes) if later_sizes else _median([ln["size"] for ln in audience_lines])
+    first_y = top_candidates[0][1]["y0"]
+    later_sizes = [ln["size"] for ln, vb, _ in audience_items if vb["y0"] > first_y + 1.5 * top_candidates[0][0]["size"]]
+    body_size = _median(later_sizes) if later_sizes else _median([ln["size"] for ln, _, _ in audience_items])
 
     distinctive = [
-        ln
-        for ln in top_candidates
-        if ln["size"] >= 1.15 * body_size
-        or (ln["size"] >= body_size + 1.5 * scale)
-        or (ln["is_bold"] and ln["size"] >= 1.08 * body_size)
+        item
+        for item in top_candidates
+        if item[0]["size"] >= 1.15 * body_size
+        or (item[0]["size"] >= body_size + 1.5 * scale)
+        or (item[0]["is_bold"] and item[0]["size"] >= 1.08 * body_size)
     ]
     if not distinctive:
         return None, "ambiguous"
 
-    first = distinctive[0]
+    first_ln, first_vb, first_orig = distinctive[0]
     # Ambiguity check: another horizontally separated equal-size distinctive line on the same top row.
     same_row = [
-        ln
-        for ln in distinctive[1:]
-        if abs(ln["y0"] - first["y0"]) <= 0.4 * first["size"]
-        and abs(ln["size"] - first["size"]) <= 0.5 * scale
-        and ln["x0"] - first["x1"] > 8.0 * scale
+        item
+        for item in distinctive[1:]
+        if abs(item[1]["y0"] - first_vb["y0"]) <= 0.4 * first_ln["size"]
+        and abs(item[0]["size"] - first_ln["size"]) <= 0.5 * scale
+        and item[1]["x0"] - first_vb["x1"] > 8.0 * scale
     ]
     if same_row:
         return None, "ambiguous"
 
     # Join adjacent same-style title lines directly below the first title line.
-    title_lines = [first]
-    last = first
-    for ln in top_candidates:
-        if ln["id"] == first["id"]:
+    title_lines = [first_ln]
+    last_vb = first_vb
+    for ln, vb, orig in top_candidates:
+        if ln["id"] == first_ln["id"]:
             continue
-        if ln["y0"] <= last["y0"]:
+        if vb["y0"] <= last_vb["y0"]:
             continue
-        vgap = ln["y0"] - last["y1"]
+        vgap = vb["y0"] - last_vb["y1"]
         same_style = (
-            abs(ln["size"] - first["size"]) <= 0.5 * scale
-            and ln["is_bold"] == first["is_bold"]
-            and abs(ln["origin"][0] - first["origin"][0]) <= 4.0 * scale
+            abs(ln["size"] - first_ln["size"]) <= 0.5 * scale
+            and ln["is_bold"] == first_ln["is_bold"]
+            and abs(orig[0] - first_orig[0]) <= 4.0 * scale
         )
-        if same_style and -0.2 * first["size"] <= vgap <= 0.85 * first["size"]:
+        if same_style and -0.2 * first_ln["size"] <= vgap <= 0.85 * first_ln["size"]:
             title_lines.append(ln)
-            last = ln
-        elif vgap > 0.85 * first["size"]:
+            last_vb = vb
+        elif vgap > 0.85 * first_ln["size"]:
             break
 
     return (
         {
             "text": " ".join(ln["text"] for ln in title_lines),
-            "x0": first["origin"][0],
-            "baseline_y": first["origin"][1],
-            "size": first["size"],
+            "x0": first_orig[0],
+            "baseline_y": first_orig[1],
+            "size": first_ln["size"],
             "line_ids": {ln["id"] for ln in title_lines},
             "page": page["page"],
         },
@@ -1762,29 +2270,50 @@ def _infer_slide_title(page: dict) -> tuple[dict | None, str]:
     )
 
 
-def _detect_cover_slide(pages: list[dict], slide_titles: dict[int, tuple[dict | None, str]], visual_flags: dict[int, bool]) -> bool:
-    """Return True if page 1 looks like an opening cover slide (excluded from G10/G13)."""
+def _detect_cover_slide(
+    pages: list[dict],
+    slide_titles: dict[int, tuple[dict | None, str]],
+    results_pages: set[int] | None,
+) -> bool:
+    """Return True only when page 1 has genuine cover/title-slide geometry (never when in --results-pages)."""
     if len(pages) < 2:
         return False
+    if results_pages is not None and 1 in results_pages:
+        return False
     p1 = pages[0]
+    rot = p1["rot_tuple"]
+    vis_w = p1["rendered_width"]
+    vis_h = p1["rendered_height"]
+    scale = _scale_factor("beamer", vis_w)
     audience = [ln for ln in p1["lines"] if not ln["is_chrome"]]
     if not audience:
         return True
-    largest = max(audience, key=lambda ln: ln["size"])
-    if largest["y0"] > 0.22 * p1["height"]:
-        return True
-    later_sizes = [
-        t["size"]
+
+    later_titles = [
+        t
         for pnum, (t, status) in slide_titles.items()
         if pnum >= 2 and status == "ok" and t is not None
     ]
+    p1_title, p1_status = slide_titles.get(1, (None, "missing"))
+    if p1_status == "ok" and p1_title is not None and later_titles:
+        med_x = _median([t["x0"] for t in later_titles])
+        med_y = _median([t["baseline_y"] for t in later_titles])
+        med_size = _median([t["size"] for t in later_titles])
+        matches_body_header = (
+            abs(p1_title["baseline_y"] - med_y) <= 4.0 * scale
+            and abs(p1_title["x0"] - med_x) <= 8.0 * scale
+            and p1_title["size"] <= 1.15 * med_size
+        )
+        if matches_body_header:
+            return False
+
+    largest = max(audience, key=lambda ln: ln["size"])
+    largest_vis = _vis_box(largest, rot)
+    if largest_vis["y0"] > 0.22 * vis_h:
+        return True
+    later_sizes = [t["size"] for t in later_titles]
     if later_sizes and largest["size"] > 1.18 * _median(later_sizes):
         return True
-    word_count = _count_audience_words(p1)
-    if word_count <= 25 and not visual_flags.get(1, False):
-        # Cover with title + author only, no multi-bullet content.
-        if len(audience) <= 4:
-            return True
     return False
 
 
@@ -1800,7 +2329,7 @@ def inspect_beamer_deck(
     for page in pages:
         pnum = page["page"]
         slide_titles[pnum] = _infer_slide_title(page)
-        scale = _scale_factor("beamer", page["width"])
+        scale = _scale_factor("beamer", page["rendered_width"])
         body_images = [
             img
             for img in page["images"]
@@ -1822,7 +2351,7 @@ def inspect_beamer_deck(
             "has_visual": has_visual,
         }
 
-    is_cover_p1 = _detect_cover_slide(pages, slide_titles, visual_flags)
+    is_cover_p1 = _detect_cover_slide(pages, slide_titles, results_pages)
     explicit_results = results_pages is not None
     results_set = results_pages or set()
 
@@ -1831,7 +2360,7 @@ def inspect_beamer_deck(
 
     for page in pages:
         pnum = page["page"]
-        scale = _scale_factor("beamer", page["width"])
+        scale = _scale_factor("beamer", page["rendered_width"])
         is_cover = pnum == 1 and is_cover_p1
         is_results = pnum in results_set
         word_count = _count_audience_words(page)
@@ -1910,7 +2439,7 @@ def inspect_beamer_deck(
                     }
                 )
 
-        # G11: Oversized numeric-dominant non-title body callout.
+        # G11: Oversized numeric-dominant non-title body callout (span-level runs inside body lines).
         if not is_cover:
             title_ids = title["line_ids"] if title else set()
             body_lines = [
@@ -1926,22 +2455,37 @@ def inspect_beamer_deck(
             median_body = _median(body_span_sizes) if body_span_sizes else body_floor
             callout_threshold = max(1.5 * median_body, 1.5 * body_floor)
             for ln in body_lines:
-                if ln["size"] < callout_threshold - 0.1 * scale:
-                    continue
-                digits = sum(ch.isdigit() for ch in ln["text"])
-                letters = sum(ch.isalpha() for ch in ln["text"])
-                if digits >= 1 and digits >= letters:
-                    issues.append(
-                        {
-                            "severity": "warning",
-                            "code": "oversized_numeric_callout",
-                            "rule": "G11",
-                            "page": pnum,
-                            "text": ln["text"],
-                            "font_size_pt": round(ln["size"], 2),
-                            "threshold_pt": round(callout_threshold, 2),
-                        }
-                    )
+                oversized_groups: list[list[dict]] = []
+                current_grp: list[dict] = []
+                for sp in ln["spans"]:
+                    if sp["is_chrome"] or sp["is_attached_script"]:
+                        continue
+                    if sp["size"] >= callout_threshold - 0.1 * scale:
+                        current_grp.append(sp)
+                    else:
+                        if current_grp:
+                            oversized_groups.append(current_grp)
+                            current_grp = []
+                if current_grp:
+                    oversized_groups.append(current_grp)
+
+                for grp in oversized_groups:
+                    grp_text = _join_spans_text(grp, ln["dir"])
+                    digits = sum(ch.isdigit() for ch in grp_text)
+                    letters = sum(ch.isalpha() for ch in grp_text)
+                    if digits >= 1 and digits >= letters:
+                        max_sz = max(sp["size"] for sp in grp)
+                        issues.append(
+                            {
+                                "severity": "warning",
+                                "code": "oversized_numeric_callout",
+                                "rule": "G11",
+                                "page": pnum,
+                                "text": grp_text,
+                                "font_size_pt": round(max_sz, 2),
+                                "threshold_pt": round(callout_threshold, 2),
+                            }
+                        )
 
     # G10: Cross-slide title alignment drift (> 2 pt at 16 cm width against largest cluster).
     if len(comparable_titles) >= 2:
@@ -1994,11 +2538,11 @@ _OVERFULL_RE = re.compile(
     r"Overfull \\([hv]box) \(([0-9]+(?:\.[0-9]+)?)pt too (?:wide|high)\)(.*)"
 )
 _UNDEF_REF_RE = re.compile(
-    r"(?:LaTeX|Package \S+) Warning:\s+Reference [`']([^'`]+)'(?:\s+on page (\d+))?\s+undefined(?:\s+on input line (\d+))?",
+    r"(?:LaTeX|Package \S+) Warning:\s+Reference [`']([^'`]+)'(?:\s+on page ([A-Za-z0-9.\-]+))?\s+undefined(?:\s+on input line (\d+))?",
     re.I,
 )
 _UNDEF_CITE_RE = re.compile(
-    r"(?:LaTeX|Package \S+) Warning:\s+Citation [`']([^'`]+)'(?:\s+on page (\d+))?\s+undefined(?:\s+on input line (\d+))?",
+    r"(?:LaTeX|Package \S+) Warning:\s+Citation [`']([^'`]+)'(?:\s+on page ([A-Za-z0-9.\-]+))?\s+undefined(?:\s+on input line (\d+))?",
     re.I,
 )
 _BIBLATEX_CITE_RE = re.compile(
@@ -2019,7 +2563,11 @@ _SUMMARY_FONT_SUB_RE = re.compile(
     re.I,
 )
 _LINE_RANGE_RE = re.compile(r"(?:at|on input)\s+lines?\s+(\d+(?:--\d+)?)")
-_PAGE_MARKER_RE = re.compile(r"\[(\d+)(?:\s|\]|$|\{)")
+_PAGE_MARKER_RE = re.compile(r"(?:^|[\s)])\[(\d+)(?=\s|\]|$|\{)")
+
+
+def _parse_log_page_token(page_str: str) -> int | str:
+    return int(page_str) if page_str.isdigit() else page_str
 
 
 def _join_log_records(text: str) -> list[str]:
@@ -2049,17 +2597,12 @@ def parse_tex_log(log_path: Path, max_overfull_pt: float = 2.0) -> list[dict]:
     saw_summary_ref = False
     saw_summary_cite = False
     saw_summary_font = False
-    current_page: int | None = None
+    current_page: int = 1
 
     for record in _join_log_records(raw_text):
         stripped = record.strip()
         if not stripped:
             continue
-
-        # Track shipout page markers like [1] or [2 ...].
-        for page_match in _PAGE_MARKER_RE.finditer(stripped):
-            if not stripped.startswith(("Overfull", "Underfull", "LaTeX", "Package", "Missing")):
-                current_page = int(page_match.group(1))
 
         overfull = _OVERFULL_RE.search(stripped)
         if overfull:
@@ -2072,12 +2615,11 @@ def parse_tex_log(log_path: Path, max_overfull_pt: float = 2.0) -> list[dict]:
                     "magnitude_pt": round(magnitude, 2),
                     "max_overfull_pt": max_overfull_pt,
                     "message": stripped,
+                    "page": current_page,
                 }
                 line_match = _LINE_RANGE_RE.search(tail)
                 if line_match:
                     entry["source_lines"] = line_match.group(1)
-                if current_page is not None:
-                    entry["page"] = current_page
                 issues.append(entry)
             continue
 
@@ -2092,7 +2634,7 @@ def parse_tex_log(log_path: Path, max_overfull_pt: float = 2.0) -> list[dict]:
                 "message": stripped,
             }
             if page_str:
-                entry["page"] = int(page_str)
+                entry["page"] = _parse_log_page_token(page_str)
             if line_str:
                 entry["source_lines"] = line_str
             issues.append(entry)
@@ -2109,7 +2651,7 @@ def parse_tex_log(log_path: Path, max_overfull_pt: float = 2.0) -> list[dict]:
                 "message": stripped,
             }
             if page_str:
-                entry["page"] = int(page_str)
+                entry["page"] = _parse_log_page_token(page_str)
             if line_str:
                 entry["source_lines"] = line_str
             issues.append(entry)
@@ -2164,6 +2706,11 @@ def parse_tex_log(log_path: Path, max_overfull_pt: float = 2.0) -> list[dict]:
                 entry["source_lines"] = line_match.group(1)
             issues.append(entry)
             continue
+
+        # In TeX logs, [N] is emitted when page N finishes shipping out; subsequent warnings belong to page N + 1.
+        if not stripped.startswith(("Overfull", "Underfull", "LaTeX", "Package", "Missing", "File:")):
+            for page_match in _PAGE_MARKER_RE.finditer(stripped):
+                current_page = int(page_match.group(1)) + 1
 
     # Emit summary lines only when no individual lines were folded into them.
     if saw_summary_ref and not has_individual_ref:
@@ -2290,8 +2837,8 @@ def _estimate_local_background(
     py1: int,
     dpi: int,
     np,
-) -> tuple[tuple[float, float, float] | None, str | None]:
-    """Sample narrow unmasked strips around a span's projected ink box; return (bg_rgb, indeterminate_reason)."""
+) -> tuple[tuple[float, float, float] | None, list[tuple[float, float, float]], bool, str | None]:
+    """Sample narrow unmasked strips around a span; return (primary_bg, clean_strip_bgs, strips_disagree, indet_reason)."""
     h, w, _ = img_rgb.shape
     gap = max(1, round(dpi / 180.0))
     band = max(2, round(3.0 * dpi / 72.0))
@@ -2321,19 +2868,20 @@ def _estimate_local_background(
         strip_estimates.append((med, med_lum, iqr))
 
     if not strip_estimates or total_pixels < 8:
-        return None, "insufficient unmasked background pixels around span"
+        return None, [], False, "insufficient unmasked background pixels around span"
 
     # Reject if every strip is internally busy/split (e.g. text straddling a sharp gradient/photo edge).
     clean_strips = [item for item in strip_estimates if item[2] <= 0.15]
     if not clean_strips:
-        return None, "background strips are internally non-uniform"
+        return None, [], True, "background strips are internally non-uniform"
+
+    clean_bgs = [item[0] for item in clean_strips]
 
     # Check agreement across clean strips: find the largest agreeing cluster (lum spread <= 0.12).
     if len(clean_strips) == 1:
-        # If there were also other strips that were internally split, warn as indeterminate.
-        if len(strip_estimates) >= 3 and len(clean_strips) == 1:
-            return None, "surrounding strips materially disagree"
-        return clean_strips[0][0], None
+        if len(strip_estimates) >= 3:
+            return None, clean_bgs, True, "surrounding strips materially disagree"
+        return clean_strips[0][0], clean_bgs, len(strip_estimates) > 1, None
 
     best_cluster: list[tuple[tuple[float, float, float], float, float]] = []
     for anchor in clean_strips:
@@ -2346,15 +2894,17 @@ def _estimate_local_background(
         if len(cluster) > len(best_cluster):
             best_cluster = cluster
 
-    # Require a strict majority of all sampled strips to agree (e.g. >= 2 of 2, >= 2 of 3, >= 3 of 4).
+    strips_disagree = len(best_cluster) < len(strip_estimates)
+
+    # Require a strict majority of all sampled strips to agree for a uniform primary background.
     if len(best_cluster) * 2 <= len(strip_estimates):
-        return None, "background strips materially disagree across sides"
+        return None, clean_bgs, True, "background strips materially disagree across sides"
 
     bg = tuple(
         float(np.median([item[0][c] for item in best_cluster]))
         for c in range(3)
     )
-    return bg, None
+    return bg, clean_bgs, strips_disagree, None
 
 
 def inspect_page_contrast_and_cvd(
@@ -2391,17 +2941,17 @@ def inspect_page_contrast_and_cvd(
 
     issues: list[dict] = []
     indeterminate: list[dict] = []
-    reported_line_codes: set[tuple[int, str]] = set()
+    reported_keys: set[tuple] = set()
 
     for span in page_record["spans"]:
         coords = span_pixels.get(span["id"])
         if coords is None:
             continue
         px0, py0, px1, py1 = coords
-        bg_rgb, indet_reason = _estimate_local_background(
+        primary_bg, clean_bgs, strips_disagree, indet_reason = _estimate_local_background(
             img_rgb, text_mask, px0, py0, px1, py1, dpi, np
         )
-        if bg_rgb is None:
+        if primary_bg is None:
             indeterminate.append(
                 {
                     "page": page_record["page"],
@@ -2409,42 +2959,66 @@ def inspect_page_contrast_and_cvd(
                     "reason": indet_reason,
                 }
             )
-            continue
+            if not clean_bgs:
+                continue
 
         alpha = max(0.0, min(1.0, span["alpha"]))
-        fg_rgb = tuple(
-            alpha * span["color"][c] + (1.0 - alpha) * bg_rgb[c]
-            for c in range(3)
+        floor = wcag_contrast_floor(
+            span["size"], span["is_bold"], profile_name, page_record["rendered_width"]
         )
-        fg_lin = _rgb_to_linear(fg_rgb)
-        bg_lin = _rgb_to_linear(bg_rgb)
-        floor = wcag_contrast_floor(span["size"], span["is_bold"], profile_name, page_record["width"])
-        normal_ratio = _contrast_from_linear(fg_lin, bg_lin)
 
+        # Evaluate contrast against EVERY clean local strip (plus primary_bg) so a majority of dark strips
+        # can never outvote a failing light strip on a split background.
+        candidates = list(clean_bgs)
+        if primary_bg is not None:
+            candidates.append(primary_bg)
+
+        worst_normal = None
+        for cand_bg in candidates:
+            cand_fg = tuple(
+                alpha * span["color"][c] + (1.0 - alpha) * cand_bg[c]
+                for c in range(3)
+            )
+            fg_lin = _rgb_to_linear(cand_fg)
+            bg_lin = _rgb_to_linear(cand_bg)
+            ratio = _contrast_from_linear(fg_lin, bg_lin)
+            if worst_normal is None or ratio < worst_normal[0]:
+                worst_normal = (ratio, cand_fg, cand_bg, fg_lin, bg_lin)
+
+        assert worst_normal is not None
+        normal_ratio, fg_rgb, bg_rgb, fg_lin, bg_lin = worst_normal
         fg_255 = [round(c * 255) for c in fg_rgb]
         bg_255 = [round(c * 255) for c in bg_rgb]
 
         if normal_ratio < floor:
-            dedup_key = (span["line_id"], "low_grayscale_contrast")
-            if dedup_key not in reported_line_codes:
-                reported_line_codes.add(dedup_key)
-                issues.append(
-                    {
-                        "severity": "warning",
-                        "code": "low_grayscale_contrast",
-                        "page": page_record["page"],
-                        "text": span["text"],
-                        "contrast_ratio": round(normal_ratio, 2),
-                        "min_contrast_ratio": floor,
-                        "foreground_rgb": fg_255,
-                        "background_rgb": bg_255,
-                        "font_size_pt": round(span["size"], 2),
-                        "large_text": floor <= 3.0,
-                    }
-                )
+            dedup_key = (span["line_id"], "low_grayscale_contrast", tuple(fg_255), tuple(bg_255))
+            if dedup_key not in reported_keys:
+                reported_keys.add(dedup_key)
+                bg_gray = round(0.2126 * bg_rgb[0] + 0.7152 * bg_rgb[1] + 0.0722 * bg_rgb[2], 4)
+                ink_gray = round(0.2126 * fg_rgb[0] + 0.7152 * fg_rgb[1] + 0.0722 * fg_rgb[2], 4)
+                record = {
+                    "severity": "warning",
+                    "code": "low_grayscale_contrast",
+                    "page": page_record["page"],
+                    "text": span["text"],
+                    "contrast_ratio": round(normal_ratio, 2),
+                    "min_contrast_ratio": floor,
+                    "background_gray": bg_gray,
+                    "ink_gray": ink_gray,
+                    "foreground_rgb": fg_255,
+                    "background_rgb": bg_255,
+                    "font_size_pt": round(span["size"], 2),
+                    "large_text": floor <= 3.0,
+                }
+                if strips_disagree:
+                    record["split_background"] = True
+                issues.append(record)
             continue
 
-        # Normal contrast passed: test Machado severity-1.0 protanopia and deuteranopia.
+        if primary_bg is None:
+            continue
+
+        # Normal contrast passed on all strips: test Machado severity-1.0 protanopia and deuteranopia.
         protan_ratio = _contrast_from_linear(
             _apply_matrix_linear(fg_lin, MACHADO_PROTAN_1_0),
             _apply_matrix_linear(bg_lin, MACHADO_PROTAN_1_0),
@@ -2459,9 +3033,15 @@ def inspect_page_contrast_and_cvd(
         if deutan_ratio < floor:
             failed_sims.append("deuteranopia")
         if failed_sims:
-            dedup_key = (span["line_id"], "cvd_low_contrast")
-            if dedup_key not in reported_line_codes:
-                reported_line_codes.add(dedup_key)
+            dedup_key = (
+                span["line_id"],
+                "cvd_low_contrast",
+                tuple(fg_255),
+                tuple(bg_255),
+                tuple(failed_sims),
+            )
+            if dedup_key not in reported_keys:
+                reported_keys.add(dedup_key)
                 issues.append(
                     {
                         "severity": "warning",
@@ -2591,6 +3171,7 @@ def _render_diff_overlay(base_rgb, changed_mask, np):
 
 def run_visual_diff(
     curr_arrays: list,
+    curr_page_sizes: list[tuple[float, float]],
     previous_pdf: Path,
     output_dir: Path,
     dpi: int,
@@ -2600,12 +3181,10 @@ def run_visual_diff(
     """Compare current PDF pages against a previous PDF and emit red overlays under diff/."""
     if not previous_pdf.is_file() or not previous_pdf.stat().st_size:
         raise RuntimeError(f"previous PDF for --diff-against is missing or empty: {previous_pdf}")
-    try:
-        prev_doc = pymupdf.open(str(previous_pdf))
-    except Exception as exc:  # noqa: BLE001
-        raise RuntimeError(f"cannot open previous PDF {previous_pdf}: {exc}") from exc
+    prev_doc = _open_pdf_document(previous_pdf, pymupdf, label="previous PDF")
 
     try:
+        prev_page_sizes = [(float(page.rect.width), float(page.rect.height)) for page in prev_doc]
         prev_arrays = [
             _pixmap_to_rgb_array(
                 page.get_pixmap(dpi=dpi, colorspace=pymupdf.csRGB, alpha=False), np
@@ -2629,12 +3208,18 @@ def run_visual_diff(
         has_prev = idx < len(prev_arrays)
         curr = curr_arrays[idx] if has_curr else None
         prev = prev_arrays[idx] if has_prev else None
+        curr_pt = curr_page_sizes[idx] if has_curr else None
+        prev_pt = prev_page_sizes[idx] if has_prev else None
         curr_dims = [int(curr.shape[1]), int(curr.shape[0])] if curr is not None else None
         prev_dims = [int(prev.shape[1]), int(prev.shape[0])] if prev is not None else None
         overlay_path: Path | None = None
 
         if curr is not None and prev is not None:
-            if curr.shape == prev.shape:
+            assert curr_pt is not None and prev_pt is not None
+            physical_resized = (
+                abs(curr_pt[0] - prev_pt[0]) > 0.05 or abs(curr_pt[1] - prev_pt[1]) > 0.05
+            )
+            if curr.shape == prev.shape and not physical_resized:
                 changed_mask = np.any(curr != prev, axis=2)
                 changed_pixels = int(np.count_nonzero(changed_mask))
                 if changed_pixels == 0:
@@ -2659,6 +3244,12 @@ def run_visual_diff(
                 cov_c[: curr.shape[0], : curr.shape[1]] = True
                 cov_p[: prev.shape[0], : prev.shape[1]] = True
                 changed_mask = (cov_c != cov_p) | (cov_c & cov_p & np.any(canvas_c != canvas_p, axis=2))
+                if not np.any(changed_mask) and physical_resized:
+                    # Sub-pixel physical page-size change: highlight changed physical edge(s) in red.
+                    if abs(curr_pt[0] - prev_pt[0]) > 0.05 and w > 0:
+                        changed_mask[:, w - 1] = True
+                    if abs(curr_pt[1] - prev_pt[1]) > 0.05 and h > 0:
+                        changed_mask[h - 1, :] = True
                 changed_pixels = int(np.count_nonzero(changed_mask))
                 base = np.where(cov_c[:, :, None], canvas_c, canvas_p)
                 overlay = _render_diff_overlay(base, changed_mask, np)
@@ -2686,6 +3277,8 @@ def run_visual_diff(
                 "status": status,
                 "current_dimensions": curr_dims,
                 "previous_dimensions": prev_dims,
+                "current_page_size_pt": [round(curr_pt[0], 2), round(curr_pt[1], 2)] if curr_pt is not None else None,
+                "previous_page_size_pt": [round(prev_pt[0], 2), round(prev_pt[1], 2)] if prev_pt is not None else None,
                 "changed_pixels": changed_pixels,
                 "overlay": str(overlay_path) if overlay_path else None,
             }
@@ -2807,10 +3400,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         pymupdf, np = load_pdf_backend()
-        try:
-            doc = pymupdf.open(str(arguments.pdf))
-        except Exception as exc:  # noqa: BLE001
-            raise RuntimeError(f"cannot open PDF {arguments.pdf}: {exc}") from exc
+        doc = _open_pdf_document(arguments.pdf, pymupdf, label="PDF")
 
         try:
             if len(doc) == 0:
@@ -2839,6 +3429,7 @@ def main(argv: list[str] | None = None) -> int:
                     page,
                     chrome_y_top=record["chrome_top_edge"] or 0.0,
                     chrome_y_bottom=record["chrome_bottom_edge"],
+                    rot_tuple=record["rot_tuple"],
                 )
 
             issues: list[dict] = []
@@ -2882,12 +3473,22 @@ def main(argv: list[str] | None = None) -> int:
 
             diff_manifest: dict | None = None
             if arguments.diff_against is not None:
+                curr_page_sizes = [
+                    (record["rendered_width"], record["rendered_height"])
+                    for record in page_records
+                ]
                 diff_manifest = run_visual_diff(
-                    rgb_arrays, arguments.diff_against, arguments.output_dir, arguments.dpi, pymupdf, np
+                    rgb_arrays,
+                    curr_page_sizes,
+                    arguments.diff_against,
+                    arguments.output_dir,
+                    arguments.dpi,
+                    pymupdf,
+                    np,
                 )
         finally:
             doc.close()
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         print(f"visual QA failed: {error}", file=sys.stderr)
         return 2
 

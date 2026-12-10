@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -116,9 +117,10 @@ class VisualQaGeometryAndTypographyTests(unittest.TestCase):
             page.insert_text((51.2, 90.0), "2", fontsize=6.5, color=(0, 0, 0))
             page.insert_text((51.2, 98.5), "i", fontsize=6.5, color=(0, 0, 0))
 
-            # Math overbar: thin, short local stroke directly above 'T' (exempt from stroke collision).
+            # Math overbar: thin, short local stroke cleanly above 'T' with <0.75 pt clearance
+            # (T bbox top is ~86.98 pt; stroke at 86.4 with width 0.45 has bottom edge 86.625 -> ~0.36 pt clearance).
             page.insert_text((110, 95), "T", fontsize=11, color=(0, 0, 0))
-            draw_line(page, (109.5, 85.8), (117.5, 85.8), color=(0, 0, 0), width=0.45)
+            draw_line(page, (109.5, 86.4), (117.5, 86.4), color=(0, 0, 0), width=0.45)
 
             # High-DPI placed image clear of text (300x300 px in 72x72 pt = 300 DPI >= 250 article floor).
             page.insert_image(pymupdf.Rect(45, 160, 117, 232), pixmap=make_solid_pixmap(300, 300))
@@ -250,6 +252,152 @@ class VisualQaGeometryAndTypographyTests(unittest.TestCase):
             for item in low_dpi:
                 self.assertAlmostEqual(72.0, min(item["x_ppi"], item["y_ppi"]), delta=1.5)
 
+    def test_rotated_parallel_labels_fill_stroke_and_macron_accents(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            clean_pdf = root / "rotated-clean.pdf"
+            collide_pdf = root / "rotated-collide.pdf"
+            m45 = pymupdf.Matrix(45)
+
+            # Clean page: two 45-deg parallel labels separated by 15.6 pt between baselines,
+            # a fill+stroke (render_mode=2) label, and a macron accent positioned over base glyph 'X'.
+            doc = pymupdf.open()
+            p = doc.new_page(width=450, height=350)
+            p.insert_text((100, 180), "Label alpha", fontsize=10, morph=(pymupdf.Point(100, 180), m45), color=(0, 0, 0))
+            step = 15.6 / math.sqrt(2)
+            p.insert_text(
+                (100 + step, 180 + step),
+                "Label beta",
+                fontsize=10,
+                morph=(pymupdf.Point(100 + step, 180 + step), m45),
+                color=(0, 0, 0),
+            )
+            p.insert_text((50, 50), "StrokeFill", fontsize=12, render_mode=2, color=(0, 0, 0), fill=(0, 0, 0))
+            # Combining/spacing macron over base glyph X (mimics Latin Modern \bar{X}).
+            p.insert_text((250, 80), "X", fontsize=11, color=(0, 0, 0))
+            p.insert_text((251.5, 77.5), "\u00af", fontsize=11, color=(0, 0, 0))
+            doc.save(clean_pdf)
+            doc.close()
+
+            res_clean = run_qa_cli(str(clean_pdf), "--profile", "article", "--output-dir", str(root / "qa-clean"), "--dpi", "100")
+            self.assertEqual(0, res_clean.returncode, res_clean.stdout + res_clean.stderr)
+            clean_issues = json.loads((root / "qa-clean/report.json").read_text())["issues"]
+            self.assertEqual([], clean_issues)
+
+            # Colliding 45-deg parallel labels (4.0 pt between baselines) MUST still be caught as text_overlap.
+            doc2 = pymupdf.open()
+            p2 = doc2.new_page(width=450, height=350)
+            p2.insert_text((100, 180), "Label alpha", fontsize=10, morph=(pymupdf.Point(100, 180), m45), color=(0, 0, 0))
+            tight_step = 4.0 / math.sqrt(2)
+            p2.insert_text(
+                (100 + tight_step, 180 + tight_step),
+                "Label beta",
+                fontsize=10,
+                morph=(pymupdf.Point(100 + tight_step, 180 + tight_step), m45),
+                color=(0, 0, 0),
+            )
+            doc2.save(collide_pdf)
+            doc2.close()
+
+            res_col = run_qa_cli(str(collide_pdf), "--profile", "article", "--output-dir", str(root / "qa-col"), "--dpi", "100")
+            self.assertEqual(1, res_col.returncode, res_col.stdout + res_col.stderr)
+            col_issues = json.loads((root / "qa-col/report.json").read_text())["issues"]
+            self.assertTrue(any(i["code"] == "text_overlap" for i in col_issues), col_issues)
+
+    def test_overbar_penetration_inset_panel_edge_and_circle_unpainted_corner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pdf = root / "geom-precision.pdf"
+            out = root / "qa"
+            doc = pymupdf.open()
+            p = doc.new_page(width=450, height=350)
+
+            # Full-canvas backdrop painted first (exempt).
+            draw_rect(p, pymupdf.Rect(0, 0, 450, 350), fill=(1.0, 1.0, 1.0))
+
+            # Large inset panel (~91% of width & height) painted BEFORE text: NOT full-canvas,
+            # so a label crossing its interior edge MUST be flagged as a fill overlap.
+            draw_rect(p, pymupdf.Rect(20, 18, 430, 332), fill=(0.94, 0.96, 0.99))
+            p.insert_text((14, 55), "Crosses inset edge", fontsize=10, color=(0, 0, 0))
+
+            # Genuine overbar on 'T' with ~0.36 pt clearance (< 0.75 pt graphic_gap) -> suppressed!
+            p.insert_text((140, 110), "T", fontsize=11, color=(0, 0, 0))
+            draw_line(p, (139.5, 101.4), (147.5, 101.4), color=(0, 0, 0), width=0.45)
+
+            # Stroke crossing 0.5 pt INSIDE top of capital 'T' (top is ~101.98 pt, stroke at 102.5) -> MUST flag!
+            p.insert_text((200, 110), "T", fontsize=11, color=(0, 0, 0))
+            draw_line(p, (199.5, 102.5), (207.5, 102.5), color=(0, 0, 0), width=0.45)
+
+            # Filled circle (center=(320, 220), r=60 -> AABB [260, 160, 380, 280]):
+            # - "CornerOK" sits in the unpainted top-left corner of the circle's AABB (distance ~11 pt outside rim) -> clean!
+            # - "HitsRim" crosses the circle's bottom-right rim -> MUST flag!
+            sh = p.new_shape()
+            sh.draw_circle((320, 220), 60)
+            sh.finish(fill=(0.86, 0.90, 0.96), color=None)
+            sh.commit()
+            p.insert_text((261, 171), "OK", fontsize=9.5, color=(0, 0, 0))
+            p.insert_text((355, 260), "HitsRim", fontsize=9.5, color=(0, 0, 0))
+
+            doc.save(pdf)
+            doc.close()
+
+            res = run_qa_cli(str(pdf), "--profile", "article", "--output-dir", str(out), "--dpi", "100")
+            self.assertEqual(0, res.returncode, res.stdout + res.stderr)
+            issues = json.loads((out / "report.json").read_text())["issues"]
+            gfx = [i for i in issues if i["code"] in ("text_graphic_overlap", "tight_text_graphic_clearance")]
+            flagged_texts = {i["text"]: i for i in gfx}
+
+            self.assertIn("Crosses inset edge", flagged_texts, gfx)
+            self.assertEqual("fill", flagged_texts["Crosses inset edge"]["graphic_kind"])
+            self.assertEqual("text_graphic_overlap", flagged_texts["Crosses inset edge"]["code"])
+
+            # Only the penetrated 'T' is flagged (exact count 1, NOT the genuine overbar 'T').
+            t_hits = [i for i in gfx if i["text"] == "T"]
+            self.assertEqual(1, len(t_hits), gfx)
+            self.assertEqual("text_graphic_overlap", t_hits[0]["code"])
+            self.assertEqual("stroke", t_hits[0]["graphic_kind"])
+
+            # Unpainted circle corner label is NOT flagged; rim-crossing label IS flagged.
+            self.assertNotIn("OK", flagged_texts, gfx)
+            self.assertIn("HitsRim", flagged_texts, gfx)
+            self.assertEqual("text_graphic_overlap", flagged_texts["HitsRim"]["code"])
+            self.assertEqual("fill", flagged_texts["HitsRim"]["graphic_kind"])
+
+    def test_unreadable_png_and_password_protected_pdf_exit_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid_pdf = root / "valid.pdf"
+            locked_pdf = root / "locked.pdf"
+            png_file = root / "image.png"
+
+            doc = pymupdf.open()
+            p = doc.new_page(width=300, height=200)
+            p.insert_text((40, 60), "Valid page", fontsize=11, color=(0, 0, 0))
+            doc.save(valid_pdf)
+            doc.save(locked_pdf, encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="secret", owner_pw="owner")
+            doc.close()
+
+            make_solid_pixmap(80, 60).save(str(png_file))
+
+            # Primary input: PNG and password-protected PDF must exit 2 with no traceback.
+            for label, bad_path in (("png", png_file), ("encrypted", locked_pdf)):
+                with self.subTest(primary=label):
+                    res = run_qa_cli(str(bad_path), "--profile", "article", "--output-dir", str(root / f"qa-{label}"), "--dpi", "100")
+                    self.assertEqual(2, res.returncode, res.stdout + res.stderr)
+                    self.assertNotIn("Traceback", res.stderr)
+                    self.assertIn("visual QA failed", res.stderr)
+
+            # --diff-against input: PNG and password-protected PDF must also exit 2 cleanly.
+            for label, bad_path in (("diff-png", png_file), ("diff-encrypted", locked_pdf)):
+                with self.subTest(diff=label):
+                    res = run_qa_cli(
+                        str(valid_pdf), "--profile", "article", "--output-dir", str(root / f"qa-{label}"),
+                        "--diff-against", str(bad_path), "--dpi", "100",
+                    )
+                    self.assertEqual(2, res.returncode, res.stdout + res.stderr)
+                    self.assertNotIn("Traceback", res.stderr)
+                    self.assertIn("visual QA failed", res.stderr)
+
 
 class VisualQaDeckChecksTests(unittest.TestCase):
     def test_aligned_deck_with_repeated_footer_and_visuals_or_borderless_table_is_clean(self) -> None:
@@ -379,6 +527,122 @@ class VisualQaDeckChecksTests(unittest.TestCase):
             self.assertEqual([3], [i["page"] for i in cand_g13])
             self.assertTrue(cand_g13[0]["candidate"])
 
+    def test_chrome_preserves_changing_title_numbers_and_handles_rotated_landscape_slides(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Part 1: Changing numeric titles in top 7% band must NOT be stripped to identical chrome.
+            titles_pdf = root / "numeric-titles.pdf"
+            doc = pymupdf.open()
+            for idx, temp in enumerate((350, 400), start=1):
+                s = doc.new_page(width=BEAMER_W, height=BEAMER_H)
+                # y=15 puts title midpoint inside top 7% band (0.07 * 255.12 = 17.86 pt).
+                s.insert_text((24, 15.0), f"Results at {temp} kelvin", fontsize=14, color=(0, 0, 0))
+                s.insert_text((24, 65), "Measured conversion matches model.", fontsize=10.5, color=(0, 0, 0))
+                draw_simple_plot(s, 260, 55, w=140, h=100)
+                s.insert_text((24, 248), f"Seminar - {idx} / 2", fontsize=7.5, color=(0.2, 0.2, 0.2))
+            doc.save(titles_pdf)
+            doc.close()
+
+            res_t = run_qa_cli(str(titles_pdf), "--profile", "beamer", "--output-dir", str(root / "qa-titles"), "--dpi", "100")
+            self.assertEqual(0, res_t.returncode, res_t.stdout + res_t.stderr)
+            rep_t = json.loads((root / "qa-titles/report.json").read_text())
+            slides_t = {s["page"]: s for s in rep_t["slides"]}
+            self.assertEqual("Results at 350 kelvin", slides_t[1]["title"])
+            self.assertEqual("Results at 400 kelvin", slides_t[2]["title"])
+            self.assertEqual(["Seminar - 1 / 2"], slides_t[1]["chrome_lines"])
+            self.assertEqual(["Seminar - 2 / 2"], slides_t[2]["chrome_lines"])
+
+            # Part 2: Landscape slides encoded via portrait cropbox + /Rotate 90.
+            rot_pdf = root / "rotated-landscape.pdf"
+            doc_r = pymupdf.open()
+            for idx, (vis_tx, vis_ty, title_text) in enumerate(
+                [
+                    (24.0, 30.0, "Rotated slide one"),
+                    (24.0, 30.0, "Rotated slide two"),
+                    (31.0, 36.0, "Shifted rotated slide"),
+                ],
+                start=1,
+            ):
+                # Portrait cropbox (BEAMER_H x BEAMER_W) rotated 90 deg -> visually (BEAMER_W x BEAMER_H).
+                # Under /Rotate 90, unrotated (x, y) maps to visual (BEAMER_W - y, x), and rotate=90 text is visually horizontal.
+                s = doc_r.new_page(width=BEAMER_H, height=BEAMER_W)
+                s.insert_text((vis_ty, BEAMER_W - vis_tx), title_text, fontsize=15, rotate=90, color=(0, 0, 0))
+                s.insert_text((70.0, BEAMER_W - 24.0), "Visually horizontal body copy.", fontsize=10.5, rotate=90, color=(0, 0, 0))
+                draw_simple_plot(s, 55.0, 50.0, w=110.0, h=140.0)
+                s.insert_text((248.0, BEAMER_W - 24.0), f"Lab Talk - {idx} / 3", fontsize=7.5, rotate=90, color=(0.2, 0.2, 0.2))
+                s.set_rotation(90)
+            doc_r.save(rot_pdf)
+            doc_r.close()
+
+            res_r = run_qa_cli(str(rot_pdf), "--profile", "beamer", "--output-dir", str(root / "qa-rot"), "--dpi", "100")
+            self.assertEqual(0, res_r.returncode, res_r.stdout + res_r.stderr)
+            rep_r = json.loads((root / "qa-rot/report.json").read_text())
+            slides_r = {s["page"]: s for s in rep_r["slides"]}
+            self.assertEqual("Rotated slide one", slides_r[1]["title"])
+            self.assertEqual("Rotated slide two", slides_r[2]["title"])
+            self.assertEqual("Shifted rotated slide", slides_r[3]["title"])
+            self.assertEqual(["Lab Talk - 1 / 3"], slides_r[1]["chrome_lines"])
+            self.assertEqual(["Lab Talk - 2 / 3"], slides_r[2]["chrome_lines"])
+            drift = [i for i in rep_r["issues"] if i["code"] == "title_alignment_drift"]
+            self.assertEqual([3], [i["page"] for i in drift], rep_r["issues"])
+
+    def test_cover_not_auto_skipped_border_not_visual_and_inline_span_g11(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pdf = root / "deck-heuristics.pdf"
+            out = root / "qa"
+            doc = pymupdf.open()
+
+            # Slide 1: few words, NO visual, but normal top-band header matching Slide 2 -> NOT a cover slide!
+            s1 = doc.new_page(width=BEAMER_W, height=BEAMER_H)
+            s1.insert_text((24, 30), "Key reaction results", fontsize=15, color=(0, 0, 0))
+            s1.insert_text((24, 65), "Conversion rose sharply across runs.", fontsize=10.5, color=(0, 0, 0))
+            # Full-slide border frame + bordered panel around body text must NOT count as visual evidence for G13.
+            draw_rect(s1, pymupdf.Rect(5, 5, BEAMER_W - 5, BEAMER_H - 5), color=(0.6, 0.6, 0.6), width=0.8)
+            draw_rect(s1, pymupdf.Rect(16, 48, 430, 120), fill=(0.95, 0.96, 0.98), color=(0.5, 0.5, 0.5), width=0.8)
+            s1.insert_text((24, 248), "Deck — 1 / 2", fontsize=7.5, color=(0.2, 0.2, 0.2))
+
+            # Slide 2: aligned title + plot + 24 pt "78%" span embedded inside a 12 pt line (G11).
+            s2 = doc.new_page(width=BEAMER_W, height=BEAMER_H)
+            s2.insert_text((24, 30), "Process efficiency summary", fontsize=15, color=(0, 0, 0))
+            s2.insert_text((24, 70), "Baseline energy intensity stays flat.", fontsize=12, color=(0, 0, 0))
+            s2.insert_text((24, 105), "Achieved ", fontsize=12, color=(0, 0, 0))
+            s2.insert_text((80, 105), "78%", fontsize=24, color=(0, 0, 0))
+            s2.insert_text((132, 105), " recovery rate", fontsize=12, color=(0, 0, 0))
+            draw_simple_plot(s2, 280, 125, w=140, h=95)
+            s2.insert_text((24, 248), "Deck — 2 / 2", fontsize=7.5, color=(0.2, 0.2, 0.2))
+
+            doc.save(pdf)
+            doc.close()
+
+            res = run_qa_cli(
+                str(pdf), "--profile", "beamer", "--output-dir", str(out),
+                "--results-pages", "1", "--dpi", "100",
+            )
+            self.assertEqual(0, res.returncode, res.stdout + res.stderr)
+            rep = json.loads((out / "report.json").read_text())
+            slides = {s["page"]: s for s in rep["slides"]}
+            self.assertFalse(slides[1]["is_cover"])
+            self.assertFalse(slides[1]["visual_evidence"]["has_visual"])
+
+            g13 = [i for i in rep["issues"] if i["code"] == "text_only_results_slide"]
+            self.assertEqual([1], [i["page"] for i in g13], rep["issues"])
+            self.assertFalse(g13[0]["candidate"])
+
+            g11 = [i for i in rep["issues"] if i["code"] == "oversized_numeric_callout"]
+            self.assertEqual([2], [i["page"] for i in g11], rep["issues"])
+            self.assertEqual("78%", g11[0]["text"])
+
+            # Without --results-pages, Slide 1 is STILL not auto-exempted as cover (flagged as G13 candidate).
+            out2 = root / "qa-no-rp"
+            res2 = run_qa_cli(str(pdf), "--profile", "beamer", "--output-dir", str(out2), "--dpi", "100")
+            self.assertEqual(0, res2.returncode, res2.stderr)
+            rep2 = json.loads((out2 / "report.json").read_text())
+            self.assertFalse(rep2["slides"][0]["is_cover"])
+            g13_cand = [i for i in rep2["issues"] if i["code"] == "text_only_results_slide"]
+            self.assertEqual([1], [i["page"] for i in g13_cand])
+            self.assertTrue(g13_cand[0]["candidate"])
+
 
 class VisualQaLogContrastCvdAndDiffTests(unittest.TestCase):
     def test_tex_log_parsing_thresholds_folding_and_unreadable_log(self) -> None:
@@ -449,6 +713,36 @@ class VisualQaLogContrastCvdAndDiffTests(unittest.TestCase):
             self.assertEqual(2, res_missing.returncode)
             self.assertIn("cannot read log file", res_missing.stderr)
 
+    def test_tex_log_shipout_page_attribution_and_roman_page_identifiers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log_file = root / "pages.log"
+            log_file.write_text(
+                "This is LuaHBTeX\n"
+                "Overfull \\hbox (3.5pt too wide) in paragraph at lines 5--8\n"
+                "[1{/usr/share/pdftex.map}]\n"
+                "Overfull \\hbox (4.25pt too wide) in paragraph at lines 22--25\n"
+                "[2]\n"
+                "Overfull \\vbox (3.1pt too high) has occurred while \\output is active\n"
+                "[3]\n"
+                "LaTeX Warning: Reference `sec:preface' on page i undefined on input line 12.\n"
+                "LaTeX Warning: Citation `doe2025' on page iv undefined on input line 18.\n"
+                "LaTeX Warning: Reference `app:table' on page A-1 undefined on input line 42.\n",
+                encoding="utf-8",
+            )
+            issues = qa.parse_tex_log(log_file, max_overfull_pt=2.0)
+            overfulls = [i for i in issues if i["code"].startswith("log_overfull_")]
+            self.assertEqual([1, 2, 3], [i["page"] for i in overfulls], overfulls)
+            self.assertEqual(
+                ["log_overfull_hbox", "log_overfull_hbox", "log_overfull_vbox"],
+                [i["code"] for i in overfulls],
+            )
+            refs = {i["reference"]: i for i in issues if i["code"] == "log_undefined_reference"}
+            self.assertEqual("i", refs["sec:preface"]["page"])
+            self.assertEqual("A-1", refs["app:table"]["page"])
+            cites = {i["citation"]: i for i in issues if i["code"] == "log_undefined_citation"}
+            self.assertEqual("iv", cites["doe2025"]["page"])
+
     def test_local_contrast_light_dark_panels_cvd_and_contact_sheets(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -493,12 +787,16 @@ class VisualQaLogContrastCvdAndDiffTests(unittest.TestCase):
             # Page 3 records the indeterminate contrast sample for manual review.
             self.assertGreaterEqual(report.get("contrast", {}).get("indeterminate_count", 0), 1)
 
-            # Page 2 flags local low contrast and CVD-only failure.
+            # Page 2 flags local low contrast (including legacy background_gray/ink_gray keys) and CVD-only failure.
             p2_issues = {i["code"]: i for i in issues if i.get("page") == 2}
             self.assertIn("low_grayscale_contrast", p2_issues)
             self.assertEqual("Washed out label", p2_issues["low_grayscale_contrast"]["text"])
             self.assertLess(p2_issues["low_grayscale_contrast"]["contrast_ratio"], 4.5)
             self.assertEqual(4.5, p2_issues["low_grayscale_contrast"]["min_contrast_ratio"])
+            self.assertIn("background_gray", p2_issues["low_grayscale_contrast"])
+            self.assertIn("ink_gray", p2_issues["low_grayscale_contrast"])
+            self.assertAlmostEqual(1.0, p2_issues["low_grayscale_contrast"]["background_gray"], delta=0.02)
+            self.assertAlmostEqual(0.75, p2_issues["low_grayscale_contrast"]["ink_gray"], delta=0.02)
 
             self.assertIn("cvd_low_contrast", p2_issues)
             self.assertEqual("Red on black CVD risk", p2_issues["cvd_low_contrast"]["text"])
@@ -519,6 +817,51 @@ class VisualQaLogContrastCvdAndDiffTests(unittest.TestCase):
                 (out / "contact-sheet.png").read_bytes(),
                 (out / "contact-sheet-deuteranopia.png").read_bytes(),
             )
+
+    def test_split_background_worst_strip_and_two_color_same_line_spans(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pdf = root / "contrast-edge.pdf"
+            out = root / "qa"
+            doc = pymupdf.open()
+
+            # Page 1: white text mostly inside a dark panel (3 strips dark) whose right edge straddles onto white
+            # (1 strip white -> CR=1.0). The 3 dark strips must NOT outvote the failing white strip!
+            p1 = doc.new_page(width=400, height=300)
+            draw_rect(p1, pymupdf.Rect(20, 30, 125, 110), fill=(0.05, 0.05, 0.08))
+            p1.insert_text((40, 72), "White spilling right", fontsize=11, color=(0.98, 0.98, 0.98))
+
+            # Page 2: two distinct-color low-contrast spans on the SAME line AND two distinct-color CVD-failing spans
+            # on the SAME line -> neither pair should be deduplicated into a single warning!
+            p2 = doc.new_page(width=400, height=300)
+            draw_rect(p2, pymupdf.Rect(20, 20, 380, 110), fill=(1.0, 1.0, 1.0))
+            p2.insert_text((40, 65), "GraySpan ", fontsize=11, color=(0.78, 0.78, 0.78))
+            p2.insert_text((100, 65), "YellowSpan", fontsize=11, color=(0.95, 0.90, 0.55))
+
+            draw_rect(p2, pymupdf.Rect(20, 140, 380, 240), fill=(0.0, 0.0, 0.0))
+            # Both (1, 0, 0) and (0.98, 0.12, 0.0) pass normal WCAG (>=4.5 on black) and fail protanopia (<4.5).
+            p2.insert_text((40, 190), "RedSpan ", fontsize=11, color=(1.0, 0.0, 0.0))
+            p2.insert_text((95, 190), "ScarletSpan", fontsize=11, color=(0.98, 0.12, 0.0))
+
+            doc.save(pdf)
+            doc.close()
+
+            res = run_qa_cli(str(pdf), "--profile", "article", "--output-dir", str(out), "--dpi", "120")
+            self.assertEqual(0, res.returncode, res.stdout + res.stderr)
+            issues = json.loads((out / "report.json").read_text())["issues"]
+
+            p1_low = [i for i in issues if i.get("page") == 1 and i["code"] == "low_grayscale_contrast"]
+            self.assertEqual(1, len(p1_low), issues)
+            self.assertEqual("White spilling right", p1_low[0]["text"])
+            self.assertLess(p1_low[0]["contrast_ratio"], 2.0)
+            self.assertIn("background_gray", p1_low[0])
+            self.assertIn("ink_gray", p1_low[0])
+
+            p2_low = [i for i in issues if i.get("page") == 2 and i["code"] == "low_grayscale_contrast"]
+            self.assertEqual({"GraySpan", "YellowSpan"}, {i["text"] for i in p2_low}, p2_low)
+
+            p2_cvd = [i for i in issues if i.get("page") == 2 and i["code"] == "cvd_low_contrast"]
+            self.assertEqual({"RedSpan", "ScarletSpan"}, {i["text"] for i in p2_cvd}, p2_cvd)
 
     def test_visual_diff_identical_single_edit_resize_and_addition_removal(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -564,7 +907,7 @@ class VisualQaLogContrastCvdAndDiffTests(unittest.TestCase):
             self.assertEqual([], diff_same["changed_pages"])
             self.assertEqual([], list((out_same / "diff").glob("page-*.png")))
 
-            # 2. Known single-page edit on page 2 -> only page 2 changed, red pixels ONLY in lower half!
+            # 2. Known single-page edit on page 2 -> only page 2 changed, red pixels localized strictly to "UPDATED!".
             out_edit = root / "qa-edit"
             res_edit = run_qa_cli(
                 str(edited_pdf), "--profile", "article", "--output-dir", str(out_edit),
@@ -579,9 +922,14 @@ class VisualQaLogContrastCvdAndDiffTests(unittest.TestCase):
             overlay_pix = pymupdf.Pixmap(str(out_edit / "diff/page-2.png"))
             arr = np.frombuffer(overlay_pix.samples, dtype=np.uint8).reshape(overlay_pix.height, overlay_pix.width, overlay_pix.n)
             red_mask = (arr[:, :, 0] > 200) & (arr[:, :, 1] < 50) & (arr[:, :, 2] < 50)
-            mid_y = arr.shape[0] // 2
-            self.assertEqual(0, int(np.count_nonzero(red_mask[:mid_y, :])))
-            self.assertGreater(int(np.count_nonzero(red_mask[mid_y:, :])), 0)
+            # "Page two " (unchanged) sits at x=40..90 pt (~55..125 px); "UPDATED!" sits in x=90..210 pt (~125..292 px),
+            # y=136..155 pt (~188..216 px) at 100 DPI. Assert zero red spillover outside that localized edit region.
+            edit_y0, edit_y1 = 180, 224
+            edit_x0, edit_x1 = 120, 300
+            outside_mask = np.ones_like(red_mask, dtype=bool)
+            outside_mask[edit_y0:edit_y1, edit_x0:edit_x1] = False
+            self.assertEqual(0, int(np.count_nonzero(red_mask & outside_mask)))
+            self.assertGreater(int(np.count_nonzero(red_mask[edit_y0:edit_y1, edit_x0:edit_x1])), 0)
 
             # 3. Resized page 1 + added page 3 -> changed_pages [1, 3] with statuses resized/unchanged/added.
             out_ra = root / "qa-ra"
@@ -608,6 +956,25 @@ class VisualQaLogContrastCvdAndDiffTests(unittest.TestCase):
             self.assertEqual([2], diff_rem["changed_pages"])
             self.assertEqual(["unchanged", "removed"], [p["status"] for p in diff_rem["pages"]])
             self.assertTrue((out_rem / "diff/page-2.png").is_file())
+
+            # 5. Sub-pixel physical page-size change (301.1 pt -> 301.4 pt at 72 DPI, identical raster shape) -> resized!
+            phys_a = root / "phys-a.pdf"
+            phys_b = root / "phys-b.pdf"
+            make_doc(phys_a, [(301.1, 200.0, "Same content", (40, 60))])
+            make_doc(phys_b, [(301.4, 200.0, "Same content", (40, 60))])
+            out_phys = root / "qa-phys"
+            res_phys = run_qa_cli(
+                str(phys_b), "--profile", "article", "--output-dir", str(out_phys),
+                "--diff-against", str(phys_a), "--dpi", "72",
+            )
+            self.assertEqual(0, res_phys.returncode, res_phys.stderr)
+            diff_phys = json.loads((out_phys / "report.json").read_text())["diff"]
+            self.assertEqual([1], diff_phys["changed_pages"])
+            self.assertEqual("resized", diff_phys["pages"][0]["status"])
+            self.assertEqual([301.4, 200.0], diff_phys["pages"][0]["current_page_size_pt"])
+            self.assertEqual([301.1, 200.0], diff_phys["pages"][0]["previous_page_size_pt"])
+            self.assertGreater(diff_phys["pages"][0]["changed_pixels"], 0)
+            self.assertTrue((out_phys / "diff/page-1.png").is_file())
 
 
 class VisualQaBackendAndStdlibDiagnosticsTests(unittest.TestCase):
@@ -721,6 +1088,39 @@ class VisualQaCompiledTexFixtureTests(unittest.TestCase):
                     named = " ".join(str(issue["text"]) for issue in issues)
                     for word in words:
                         self.assertIn(word, named)
+
+    def test_compiled_latin_modern_bar_accents_have_no_false_overlap(self) -> None:
+        for tool in ("pdflatex", "kpsewhich"):
+            if not shutil.which(tool):
+                self.skipTest(f"{tool} is unavailable")
+        if subprocess.run(["kpsewhich", "lmodern.sty"], capture_output=True).returncode:
+            self.skipTest("lmodern.sty is unavailable")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tex = Path(tmp) / "bars.tex"
+            tex.write_text(
+                "\\documentclass{article}\n"
+                "\\usepackage{lmodern}\n"
+                "\\pagestyle{empty}\n"
+                "\\begin{document}\n"
+                "Mean state $\\bar{X}$ and residual $\\bar{R}$ stay clean.\n"
+                "\\end{document}\n",
+                encoding="utf-8",
+            )
+            build = subprocess.run(
+                ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "bars.tex"],
+                cwd=tmp, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(0, build.returncode, build.stdout[-2000:])
+            out = Path(tmp) / "qa-bars"
+            res = run_qa_cli(
+                str(Path(tmp) / "bars.pdf"),
+                "--profile", "article", "--output-dir", str(out), "--dpi", "100",
+                empty_path=True,
+            )
+            self.assertEqual(0, res.returncode, res.stdout + res.stderr)
+            issues = json.loads((out / "report.json").read_text())["issues"]
+            self.assertEqual([], issues)
 
 
 if __name__ == "__main__":
