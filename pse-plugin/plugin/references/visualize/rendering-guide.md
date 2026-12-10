@@ -1,14 +1,21 @@
 # Rendering guide
 
-## Plotting and figure basics
+## Working draft
 
-Rendering skills consume retained values and selected document sources. They
-do not run scientific models, mutate retained results, or decide scientific
-claim support.
+Use this section for routine drafts, local fixes, and standalone figures.
+Activate [Manuscript and deck release checks](#manuscript-and-deck-release-checks)
+only when the investigator requests or expects a current, ready-to-use handoff.
 
-Report the actual renderer, source paths, outputs, checks, warnings, and
-limitations. A missing renderer is a specific capability error with the
-setup step needed to resolve it.
+Build drafts with the project's established build route and retained inputs,
+without running scientific models, mutating retained results, or judging claim
+support. Check the affected composed output, report the actual renderer, source
+paths, outputs, warnings, and partial coverage, and label partial previews as
+partial. A missing renderer is a specific capability error with the setup step
+needed to resolve it. A draft that needs layout diagnosis may load the relevant
+section of [latex-layout-and-qa](latex-layout-and-qa.md) without running full
+release verification.
+
+### Plotting and figure basics
 
 For standalone CSV or exploratory plots, stop after this section and follow
 [plotting](plotting.md). Activate the release checks below only for manuscript
@@ -27,8 +34,8 @@ formats then see two different processes or results.
 
 For manuscript/deck sources and associated figures, follow the
 [standing editorial decision protocol](../workflow/manuscript-review.md#standing-editorial-decisions)
-before editing; build-only invocations read applicable decisions without
-inventing or rewriting them.
+before editing and at handoff; build-only invocations read applicable decisions
+without inventing or rewriting them.
 
 ### Release build verification
 
