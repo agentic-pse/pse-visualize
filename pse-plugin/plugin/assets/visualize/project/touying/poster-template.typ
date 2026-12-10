@@ -195,7 +195,7 @@
             width: 100%,
             below: 22pt,
             text(size: 30pt, weight: "bold", fill: pse-ink)[
-              Intercooling with rich-split lowers synthetic reboiler duty by #nom.savings-ic-rs-str% with a 1.22× exchanger-area factor.
+              Intercooling with rich-split #nom.change-verb synthetic reboiler duty by #nom.savings-ic-rs-str% with a 1.22× exchanger-area factor.
             ],
           )
           set text(size: 26pt)

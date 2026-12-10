@@ -165,6 +165,8 @@
   let ic-rs = float(row.q_reb_ic_rs_mj_kg)
   let delta-ic = ((ic - base) / base) * 100.0
   let delta-ic-rs = ((ic-rs - base) / base) * 100.0
+  let signed-ic = (if delta-ic > 0 { "+" } else { "" }) + _fmt-fixed(delta-ic, digits: 1)
+  let signed-ic-rs = (if delta-ic-rs > 0 { "+" } else { "" }) + _fmt-fixed(delta-ic-rs, digits: 1)
   (
     capture-pct: float(row.capture_pct),
     base: base,
@@ -173,9 +175,10 @@
     base-str: _fmt-fixed(base, digits: 2),
     ic-str: _fmt-fixed(ic, digits: 2),
     ic-rs-str: _fmt-fixed(ic-rs, digits: 2),
-    delta-ic-str: _fmt-fixed(delta-ic, digits: 1),
-    delta-ic-rs-str: _fmt-fixed(delta-ic-rs, digits: 1),
+    delta-ic-str: signed-ic,
+    delta-ic-rs-str: signed-ic-rs,
     savings-ic-rs-str: _fmt-fixed(calc.abs(delta-ic-rs), digits: 1),
+    change-verb: if delta-ic-rs < 0 { "lowers" } else if delta-ic-rs > 0 { "raises" } else { "matches" },
   )
 }
 

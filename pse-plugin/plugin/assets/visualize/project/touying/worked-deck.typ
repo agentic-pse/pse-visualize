@@ -115,7 +115,7 @@
 // ============================================================================
 #pse-slide(
   title: "Specific reboiler duty across capture targets",
-  takeaway: [Intercooling plus rich-split cuts duty #nom.savings-ic-rs-str% at nominal capture and delays the high-capture pinch.],
+  takeaway: [Intercooling plus rich-split #nom.change-verb duty by #nom.savings-ic-rs-str% at 90% capture and stays lowest toward 98%.],
   section: "Results",
   kind: "results",
   has-visual: true,
@@ -125,7 +125,7 @@
     {
       [
         - *Lower baseline:* Duty drops across the entire capture sweep.
-        - *Pinch delay:* Keeps duty lower across 90–98% capture before the steep high-capture climb.
+        - *High-capture margin:* Duty stays below baseline as all three curves steepen toward 98%.
       ]
       v(12pt)
       pse-callout(title: "Synthetic Input Basis", accent: pse-muted)[
