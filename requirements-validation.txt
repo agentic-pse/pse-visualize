@@ -1,0 +1,3 @@
+PyYAML>=6.0
+numpy>=1.26
+pymupdf-lite>=2.2,<3

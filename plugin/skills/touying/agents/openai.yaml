@@ -1,0 +1,4 @@
+interface:
+  display_name: "PSE: Rendering — Touying"
+  short_description: "Build Typst presentations and posters with Touying"
+  default_prompt: "Use $pse-visualize:touying to create or revise this scientific Typst presentation or poster."

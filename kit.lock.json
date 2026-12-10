@@ -1,0 +1,19 @@
+{
+  "files": {
+    ".github/check-public-hygiene.sh": "578dd572dc1361bf3c913b7cf32cc66ce5c6504cf8a324f7b3a1eb3acb72bafa",
+    "install.py": "5f3f23fc6557ada5f1a8f5b39714ff1be3a3ca6dc6fd55b12a956170b8b5e882",
+    "install.sh": "8f3816d533f6795a5d2d43cd868ba517c51f79646e2f32bff699a5817729ab14",
+    "plugin/kit/BANNED.md": "dc4ae4c2d15694f817f425b78fe2e2f555638a8cc97c6cb5ced2e9394ecd3b51",
+    "plugin/kit/CONTRACT.md": "8d6930dee7e5780d2f2039b5842c35dda070772d47012b3628e813060f932cd0",
+    "plugin/kit/check_prose.py": "1eb77a034a11c2005fa7bbc26da0d74211911118f7366aa18af6e1a0593310c1",
+    "plugin/kit/manuscript_text.py": "2ab6c9f457780124e702a2d2fbe238f984d7adc2a31744873e843c6a0975930e",
+    "plugin/kit/pse_contract.py": "ba8a6cb5b321774d1189347e9199760bd3ad3a8200c9d68bc0f2dfe86a8cd8f5",
+    "scripts/check-installed.py": "e3a6d1f513bf2183865750e00f0c65c9c059448b5a9fac49d20db0d53fe7b54d",
+    "scripts/package_inventory.py": "1e759b3c9e646cb9b41f7ba5a3284062a7d58122ab56cc3c9aa82baa0b48934e",
+    "scripts/sync-kit.py": "cdfe1fc2d608de3e52554af3dd77de29e251c372e256c44aa80acfcf573d228b",
+    "tests/test_install_script.py": "0f8e233ec7ca8175b60ff41abcc6665d1abb83a8703f00e43d63931e91b7fa33",
+    "tests/test_payload.py": "a68160c93bc20ee7d621fcb63ea694f79d524fcf866411608c830473fe0baa0d",
+    "tests/test_skill_triggers.py": "e06228d66232c177d52dbcd6657aa3ad72228c3f60a9347d1e68948a076ad862"
+  },
+  "schema": 1
+}

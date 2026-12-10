@@ -1,0 +1,13 @@
+{
+  "name": "pse-visualize",
+  "displayName": "Agentic PSE Visualize",
+  "description": "Scientific figures, diagrams, flowsheets, manuscripts, slide decks, posters, and prose inspection for process systems engineering",
+  "author": {
+    "name": "Tanner Polley",
+    "url": "https://github.com/tannerpolley"
+  },
+  "homepage": "https://github.com/agentic-pse/pse-visualize",
+  "repository": "https://github.com/agentic-pse/pse-visualize",
+  "license": "MIT",
+  "skills": "./skills/"
+}

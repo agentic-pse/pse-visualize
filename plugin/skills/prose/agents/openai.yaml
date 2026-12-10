@@ -1,0 +1,4 @@
+interface:
+  display_name: "PSE: Supporting — Prose"
+  short_description: "Inspect scientific writing without editing it"
+  default_prompt: "Use $pse-visualize:prose to inspect this scientific writing and report exact evidence-backed findings without rewriting it."
