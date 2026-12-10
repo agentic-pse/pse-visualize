@@ -1,7 +1,7 @@
 {
   "files": {
     ".github/check-public-hygiene.sh": "578dd572dc1361bf3c913b7cf32cc66ce5c6504cf8a324f7b3a1eb3acb72bafa",
-    "install.py": "5f3f23fc6557ada5f1a8f5b39714ff1be3a3ca6dc6fd55b12a956170b8b5e882",
+    "install.py": "8803da935d68e99d839818dc2de1ac0a1aa6156eb93b10fbce3e756e71774014",
     "install.sh": "8f3816d533f6795a5d2d43cd868ba517c51f79646e2f32bff699a5817729ab14",
     "plugin/kit/BANNED.md": "dc4ae4c2d15694f817f425b78fe2e2f555638a8cc97c6cb5ced2e9394ecd3b51",
     "plugin/kit/CONTRACT.md": "8d6930dee7e5780d2f2039b5842c35dda070772d47012b3628e813060f932cd0",

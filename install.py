@@ -403,7 +403,7 @@ def rewrite_skill_text(text: str, skill: str) -> str:
         end = text.find("\n---", 3)
         if end != -1:
             front = re.sub(
-                rf"(?m)^name:[ \t]*['\"]?{re.escape(skill)}['\"]?[ \t]*$",
+                rf"(?m)^name:[ \t]*['\"]?{re.escape(skill)}['\"]?[ \t]*(?=\r?$)",
                 f"name: {PLUGIN_NAME}-{skill}",
                 text[:end],
                 count=1,
