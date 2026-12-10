@@ -15,6 +15,8 @@ metadata:
 Read first: [rendering-guide](../../references/visualize/rendering-guide.md),
 [process-diagrams](../../references/visualize/process-diagrams.md), and the
 shared library guide [process-symbols README](../../assets/visualize/process-symbols/README.md).
+For non-PFD diagrams (workflows, architecture, trees, circuits, or molecules),
+check [backend selection](../../references/visualize/latex-figures.md#choose-the-backend).
 
 Inherit core scientific, numerical, project, and language decisions. For
 manuscript or deck figures, activate
@@ -33,13 +35,15 @@ or report does not already carry them, and keep the figure source under the
 project's established figure owner.
 
 Wrap diagrams in `flowsheet({ ... })`, place units with unique instance names,
-connect named anchors (`"unit.outlet"`, `"next.inlet"`), and use the semantic
-stream helpers, all as the README's
+pass `state: "active" | "muted" | "normal"` for recurring highlighted views,
+connect named anchors (`"unit.outlet"`, `"next.inlet"`) with `ortho-stream` and
+`crossing-bridge` or the direct stream helpers, and back numbered streams and
+tables with `hmb-data`, `stream-badge`, and `hmb-table`, all as the README's
 [available symbols](../../assets/visualize/process-symbols/README.md#available-symbols) and
 [figure style](../../assets/visualize/process-symbols/README.md#figure-style) define them.
 Apply the [PFD and BFD conventions](../../references/visualize/process-diagrams.md#pfd-and-bfd-conventions)
 and, for a diagram of a flowsheet model, the
 [model diagram rules](../../references/visualize/process-diagrams.md#diagrams-of-a-model),
 then [compile and check](../../references/visualize/process-diagrams.md#compile-and-check)
-the figure. Return source, output, provenance, and checks to the owning PSE
-workflow stage.
+the figure with `build.py --check`. Return source, output, provenance, and
+checks to the owning PSE workflow stage.

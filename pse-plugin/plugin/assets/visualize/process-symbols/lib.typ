@@ -1,9 +1,15 @@
 #import "symbols.typ": (
   draw, ink, detail, flowsheet, unit-label,
   aqueous-stream, organic-stream, gas-stream, utility-stream,
-  signal-line, stream-number, process-block, control-loop,
+  ortho-stream, crossing-bridge,
+  signal-line, stream-number, hmb-data, stream-badge, hmb-table,
+  process-block, control-loop,
+  column-distributor, packing-bed, demister, dz-slice,
   packed-column, mixer-settler, stirred-tank, cake-filter,
   precipitation-tank, evaporator, crystallizer,
   heat-exchanger, flash-drum, distillation-column, reactor,
   pump, compressor, valve, mixer, splitter,
+  fixed-bed, clarifier, plate-exchanger, dryer, mill,
+  membrane, electrolyzer, turbine, furnace, cyclone,
+  condenser, reboiler, cstr,
 )

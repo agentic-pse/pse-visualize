@@ -1,9 +1,13 @@
 # Process flowsheet and unit-model diagrams
 
 The [process-symbols README](../../assets/visualize/process-symbols/README.md)
-owns the library: its units and anchors, stream helpers and colors, figure style,
-and how to add a symbol. This reference owns the drawing conventions and checks
-that `pse:flowsheet` applies with it.
+owns the library: its units and anchors, equipment states, orthogonal stream
+routing and crossing helpers, H&MB data helpers, column cutaway primitives,
+figure style, and how to add a symbol. This reference owns the drawing
+conventions and checks that `pse:flowsheet` applies with it. For non-PFD
+diagrams such as workflows, system architecture, trees, circuits, or molecular
+structures, check the backend selection table in
+[latex-figures](latex-figures.md#choose-the-backend).
 
 ## PFD and BFD conventions
 
@@ -14,11 +18,19 @@ diagram drawn to a standard's conventions has not been audited against it.
 
 - **Main flow and crossings:** route the primary process path left-to-right.
   At unconnected line crossings, break the vertical line when line weights are
-  equal, or break the thinner line when weights differ.
+  equal, or break the thinner line when weights differ. Use `ortho-stream` with
+  explicit `crossing-bridge` descriptors so the passing stream stays continuous
+  and the broken stream opens a real gap with one terminal arrowhead.
 - **BFD versus PFD scope:** use `process-block` for block flow diagrams
   (unit stages and net feeds/products). For formal PFDs, assign every major
-  unit a unique equipment tag and label numbered streams with `stream-number`
-  mapped one-to-one to a retained heat-and-material-balance (H&MB) table.
+  unit a unique equipment tag and label numbered streams with `stream-badge`
+  backed by `hmb-data` and `hmb-table` from one retained CSV or JSON snapshot
+  (or `stream-number` for standalone labels).
+- **Recurring highlighted views:** derive successive highlighted slides or
+  panels from one parameterized flowsheet function passing `state: "active"`,
+  `"muted"`, or `"normal"` into each unit and `unit-label`. State preserves
+  geometry and connectivity while distinguishing highlighted units in both color
+  and grayscale.
 - **Primary control loops only:** draw only primary regulatory loops (`TIC`,
   `PIC`, `FIC`, `LIC`) with `control-loop` and thin dashed `signal-line`
   connections; omit secondary instrumentation, isolation valves, and interlocks.
@@ -49,12 +61,14 @@ diagram drawn to a standard's conventions has not been audited against it.
 
 ## Compile and check
 
-Compile with `vendor/process-symbols/scripts/build.sh <figure.typ>` (Linux and
-macOS) or `python vendor/process-symbols/scripts/build.py <figure.typ>` (also
-Windows) from the root of the current checkout, verify fonts (`pdffonts` shows embedded Latin Modern CID Type 0C
-and no Type 3), verify vector output (`pdfimages -list` shows no raster
-images), and inspect a 200 dpi PNG (`pdftoppm -r 200 -png -singlefile`) for
-label clearance and arrow routing. Commit `.typ` and `.pdf` together.
+Compile with `python vendor/process-symbols/scripts/build.py --check <figure.typ>`
+(Linux, macOS, and Windows) from the root of the current checkout to build the
+vector PDF and verify embedded Latin Modern fonts (`pdffonts`, zero Type 3) and
+zero raster images (`pdfimages -list`) in one step. Plain `build.py` and
+`build.sh` remain compile-only entry points. Inspect a 200 dpi PNG
+(`pdftoppm -r 200 -png -singlefile`) in color and grayscale for label clearance,
+cutaway readability, crossing gaps, and arrow routing. Commit `.typ` and `.pdf`
+together.
 
 **Worktree-safe library paths:** resolve `vendor/process-symbols/` from the
 current repository or worktree root (for example `cd "$(git rev-parse

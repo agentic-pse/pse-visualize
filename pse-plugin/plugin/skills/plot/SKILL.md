@@ -44,7 +44,11 @@ formats required by the project and intended use. Avoid bars for continuous
 comparisons unless their categorical meaning is recorded.
 
 Use the existing project style; otherwise adopt the shipped Matplotlib starter
-following [plotting](../../references/visualize/plotting.md#matplotlib-style-and-sizing).
+and optional `pse-deck.mplstyle` / `pse-serif.mplstyle` overlays following
+[plotting](../../references/visualize/plotting.md#matplotlib-style-and-sizing),
+and reuse the copyable helpers in `assets/visualize/pse_plots.py` for cost
+bridges, tornado sensitivity charts, paginated galleries, and benchmark
+comparisons.
 Apply that reference’s distinct-comparison and intended-size/grayscale checks.
 
 Return the figure, actual comparison, visible disagreement, limitation, and

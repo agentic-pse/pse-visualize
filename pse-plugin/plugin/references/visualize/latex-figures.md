@@ -1,25 +1,35 @@
 # LaTeX-native figures
 
 Use this reference when a scientific or engineering figure may be rendered
-inside LaTeX. TikZ is the readable drawing layer over PGF. PGFPlots is the
-table- and axis-oriented plotting layer over TikZ and PGF. Raw PGF is an
-implementation layer; use it only when TikZ cannot express a required
-extension, not as a separate public workflow stage.
+inside LaTeX, or when choosing among code-first diagram and plot tools. TikZ is
+the readable drawing layer over PGF. PGFPlots is the table- and axis-oriented
+plotting layer over TikZ and PGF. Raw PGF is an implementation layer; use it
+only when TikZ cannot express a required extension, not as a separate public
+workflow stage.
 
 See [latex-layout-and-qa](latex-layout-and-qa.md) for engine, preamble, package,
 library, and document-profile decisions. This reference owns figure backend,
-source, geometry, and rendering rules.
+source, geometry, copyable TeX recipes, and rendering rules.
 
 ## Choose the backend
 
-| Backend | Use it for | Keep out of it |
-| --- | --- | --- |
-| `tikz` | Schematics, geometry, process diagrams, meshes, annotations, and compact conceptual models | Large numeric arrays or hidden scientific calculations |
-| `pgfplots` | Small or moderate table-driven curves, convergence plots, model-versus-data figures, and axis-based comparisons | Expensive fits, millions of points, dense fields, or arbitrary shell commands |
-| `plot` with Python/Matplotlib | Large, computational, statistical, heatmap, 3-D, or specialized figures | Recreating a simple document-native diagram that TikZ handles directly |
+| Backend | Choose it for |
+| --- | --- |
+| `process-symbols` | PFDs, BFDs, named equipment ports, and unit internals. |
+| [`fletcher`](https://typst.app/universe/package/fletcher/) | Typst-native workflow, block, and model-architecture diagrams with nodes and arrows. |
+| [`lilaq`](https://lilaq.org/docs/examples/plot-data-from-csv) | Native Typst vector plots of retained CSV data. |
+| [`alchemist`](https://typst.app/universe/package/alchemist/) / [`molchemist`](https://typst.app/universe/package/molchemist) | Hand-authored skeletal formulas in Alchemist; SMILES or Molfile/SDF to vector structure in Molchemist. |
+| [RDKit](https://rdkit.org/docs/GettingStartedInPython.html) | Batch or cross-document SMILES-to-SVG with `Chem.MolFromSmiles` and `MolDraw2DSVG`. Inspect identity, charge, and stereochemistry in the generated drawing. |
+| [D2](https://d2lang.com/tour/layouts/) | Auto-layout of software, data pipelines, and systems. Start with `d2 --layout=elk input.d2 output.svg`; select `tala` when its placement features help. Retain the source and chosen engine. |
+| [Graphviz](https://graphviz.org/docs/outputs/svg/) | Incidence, dependency, and topology graphs from retained adjacency, for example `dot -Tsvg graph.dot -o graph.svg`. |
+| `tikz` / `pgfplots` | LaTeX-native geometry, meshes, equations, trees, equivalent circuits, and table-driven plots. |
+| Python / Matplotlib | Statistical, dense, or specialized plots from retained values. |
 
-Use `pse:tikz` for a LaTeX-native diagram or quantitative plot. Use `pse:plot` to select the backend when the
-user asks for a figure without specifying one.
+Use `pse:flowsheet` for PFDs, BFDs, and unit-model diagrams; use `pse:tikz` for
+LaTeX-native diagrams or table-driven PGFPlots figures; use `pse:plot` to select
+the backend when the user asks for a figure without specifying one. Consult each
+external tool's linked documentation for package-specific installation and
+syntax.
 
 ## Source and data requirements
 
@@ -42,9 +52,13 @@ user asks for a figure without specifying one.
 
 ## Shared styles and semantics
 
-Load `docs/pse/latex/figures/styles.tex` after TikZ and PGFPlots. Copy the
-starter styles from `../../assets/visualize/project/latex/figure-styles.tex` during
-repository setup and revise them only with a project-level design decision.
+Load `docs/pse/latex/figures/styles.tex` after TikZ, PGFPlots, and any optional
+recipe packages (`tcolorbox`, `forest`, `circuitikz`). Copy the starter styles
+from `../../assets/visualize/project/latex/figure-styles.tex` during repository
+setup and revise them only with a project-level design decision. The shipped
+styles guard optional package blocks so callers of the base TikZ/PGFPlots
+starter incur no extra package requirements.
+
 For multi-panel TikZ sources, use the starter `pse panel frame` and
 `pse panel caption` styles with a named `local bounding box`; do not maintain
 panel frames from a partial list of coordinates.
@@ -54,6 +68,115 @@ Use semantic styles such as `pse model`, `pse data`, `pse reference`, and
 continuous model or fit is a line. Observations and reference values are
 points, normally `o` or `x`. Use line style, marker, and width differences in
 addition to color, and do not rely on red versus green alone.
+
+## Copyable TeX recipes
+
+Load each recipe's package and libraries in the caller preamble before
+`\input{docs/pse/latex/figures/styles.tex}`. Load only the PGFPlots libraries
+actually used by the document (`groupplots` and/or `ternary`), and load
+`\usetikzlibrary{arrows.meta}` when using arrow tips in trees or diagrams.
+
+### Takeaway and equation callouts (`tcolorbox`)
+
+Preamble: `\usepackage{tcolorbox}` before `\input{styles.tex}`.
+
+```latex
+\begin{tcolorbox}[pse takeaway, title={Design takeaway}]
+  Heat integration reduces external steam duty by 28\% at the pinch approach
+  ($\Delta T_{\min} = 10\,\mathrm{K}$).
+\end{tcolorbox}
+
+\begin{tcolorbox}[pse equation, title={Differential column balance}]
+  \[
+    \frac{\mathrm{d}(G y_i)}{\mathrm{d}z} = -K_G a \,(p_i - p_i^*)
+  \]
+\end{tcolorbox}
+```
+
+### Superstructure and decision tree (`forest`)
+
+Preamble: `\usepackage{tikz}`, `\usetikzlibrary{arrows.meta}`, `\usepackage{forest}` before `\input{styles.tex}`.
+
+```latex
+\begin{forest}
+  pse decision tree
+  [Feed conditioning
+    [Clarification
+      [Membrane\\polishing]
+      [Ion exchange]
+    ]
+    [Thermal\\evaporation
+      [Single effect]
+      [Mechanical vapor\\recompression]
+    ]
+  ]
+\end{forest}
+```
+
+### RC equivalent circuit (`circuitikz`)
+
+Preamble: `\usepackage{circuitikz}` before `\input{styles.tex}`. The same
+topology models a one-time-constant thermal network by replacing
+$(R_\mathrm{s}, R_\mathrm{ct}, C_\mathrm{dl})$ with
+$(R_\mathrm{cond}, R_\mathrm{conv}, C_\mathrm{th})$.
+
+```latex
+\begin{circuitikz}[pse circuit]
+  \draw (0,0) node[left] {In}
+    to[R, l=$R_\mathrm{s}$, o-] (2.2,0) coordinate (mid)
+    -- (2.2,0.85) to[R, l=$R_\mathrm{ct}$] (5.0,0.85) -- (5.0,0)
+    (mid) -- (2.2,-0.85) to[C, l_=$C_\mathrm{dl}$] (5.0,-0.85) -- (5.0,0)
+    to[short, -o] (6.2,0) node[right] {Out};
+\end{circuitikz}
+```
+
+### Two-panel comparison (`pgfplots` `groupplots`)
+
+Preamble: `\usepackage{pgfplots}`, `\pgfplotsset{compat=1.18}`,
+`\usepgfplotslibrary{groupplots}` before `\input{styles.tex}`. Supply a retained
+CSV table with named columns.
+
+```latex
+\begin{tikzpicture}
+  \begin{groupplot}[
+    pse group axis,
+    group style={group size=2 by 1, horizontal sep=18mm},
+    width=0.44\linewidth,
+    height=4.4cm,
+    xlabel={$T$ (K)},
+  ]
+    \nextgroupplot[ylabel={Conversion (--)}, legend pos=south east]
+      \addplot[pse model] table[col sep=comma, x=T_K, y=conv_model] {retained_sweep.csv};
+      \addplot[pse data] table[col sep=comma, x=T_K, y=conv_obs] {retained_sweep.csv};
+      \legend{Model, Obs.}
+    \nextgroupplot[ylabel={Selectivity (--)}]
+      \addplot[pse model] table[col sep=comma, x=T_K, y=sel_model] {retained_sweep.csv};
+      \addplot[pse data] table[col sep=comma, x=T_K, y=sel_obs] {retained_sweep.csv};
+  \end{groupplot}
+\end{tikzpicture}
+```
+
+### Ternary composition diagram (`pgfplots` `ternary`)
+
+Preamble: `\usepackage{pgfplots}`, `\pgfplotsset{compat=1.18}`,
+`\usepgfplotslibrary{ternary}` before `\input{styles.tex}`. Declare the
+composition basis (mole or mass fraction) on the labels and in the caption.
+
+```latex
+\begin{tikzpicture}
+  \begin{ternaryaxis}[
+    pse ternary axis,
+    xlabel={Solvent $x_A$ (mol/mol)},
+    ylabel={Solute $x_B$ (mol/mol)},
+    zlabel={Diluent $x_C$ (mol/mol)},
+    legend pos=north east,
+  ]
+    \addplot3[pse model] table[col sep=comma, x=xA, y=xB, z=xC] {retained_binodal.csv};
+    \addplot3[pse data] table[col sep=comma, x=xA_obs, y=xB_obs, z=xC_obs] {retained_tie.csv};
+    \legend{Binodal model, Measured}
+  \end{ternaryaxis}
+\end{tikzpicture}
+```
 
 ## Preamble and compilation
 
