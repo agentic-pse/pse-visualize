@@ -115,7 +115,7 @@
 // ============================================================================
 #pse-slide(
   title: "Specific reboiler duty across capture targets",
-  takeaway: [Intercooling plus rich-split #nom.change-verb duty by #nom.savings-ic-rs-str% at 90% capture and stays lowest toward 98%.],
+  takeaway: [Intercooling plus rich-split #nom.deck-change-phrase at 90% capture (#nom.ic-rs-str vs. #nom.base-str MJ/kg).],
   section: "Results",
   kind: "results",
   has-visual: true,
@@ -124,8 +124,8 @@
     worked-duty-plot(width: 420pt, height: 246pt),
     {
       [
-        - *Lower baseline:* Duty drops across the entire capture sweep.
-        - *High-capture margin:* Duty stays below baseline as all three curves steepen toward 98%.
+        - #if nom.all-lower [*Sweep trend:* Duty stays below baseline from #nom.min-pct% to #nom.max-pct% capture.] else [*Nominal point:* IC + rich-split is #nom.ic-rs-str vs. #nom.base-str MJ/kg at 90%.]
+        - *At #nom.max-pct% capture:* #nom.end-ic-rs-str vs. #nom.end-base-str MJ/kg baseline as curves steepen.
       ]
       v(12pt)
       pse-callout(title: "Synthetic Input Basis", accent: pse-muted)[

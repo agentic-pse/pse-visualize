@@ -167,18 +167,40 @@
   let delta-ic-rs = ((ic-rs - base) / base) * 100.0
   let signed-ic = (if delta-ic > 0 { "+" } else { "" }) + _fmt-fixed(delta-ic, digits: 1)
   let signed-ic-rs = (if delta-ic-rs > 0 { "+" } else { "" }) + _fmt-fixed(delta-ic-rs, digits: 1)
+  let savings = _fmt-fixed(calc.abs(delta-ic-rs), digits: 1)
+  let first-row = rows.at(0)
+  let last-row = rows.at(rows.len() - 1)
+  let all-lower = rows.all(r => float(r.q_reb_ic_rs_mj_kg) < float(r.q_reb_base_mj_kg))
   (
     capture-pct: float(row.capture_pct),
+    min-pct: str(int(float(first-row.capture_pct))),
+    max-pct: str(int(float(last-row.capture_pct))),
     base: base,
     ic: ic,
     ic-rs: ic-rs,
     base-str: _fmt-fixed(base, digits: 2),
     ic-str: _fmt-fixed(ic, digits: 2),
     ic-rs-str: _fmt-fixed(ic-rs, digits: 2),
+    end-base-str: _fmt-fixed(float(last-row.q_reb_base_mj_kg), digits: 2),
+    end-ic-rs-str: _fmt-fixed(float(last-row.q_reb_ic_rs_mj_kg), digits: 2),
     delta-ic-str: signed-ic,
     delta-ic-rs-str: signed-ic-rs,
-    savings-ic-rs-str: _fmt-fixed(calc.abs(delta-ic-rs), digits: 1),
-    change-verb: if delta-ic-rs < 0 { "lowers" } else if delta-ic-rs > 0 { "raises" } else { "matches" },
+    savings-ic-rs-str: savings,
+    all-lower: all-lower,
+    deck-change-phrase: if delta-ic-rs < 0 {
+      "lowers duty by " + savings + "%"
+    } else if delta-ic-rs > 0 {
+      "raises duty by " + savings + "%"
+    } else {
+      "matches baseline duty"
+    },
+    poster-change-phrase: if delta-ic-rs < 0 {
+      "lowers synthetic reboiler duty by " + savings + "%"
+    } else if delta-ic-rs > 0 {
+      "raises synthetic reboiler duty by " + savings + "%"
+    } else {
+      "matches baseline synthetic reboiler duty"
+    },
   )
 }
 
