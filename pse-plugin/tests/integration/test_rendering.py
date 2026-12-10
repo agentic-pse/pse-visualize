@@ -4,6 +4,7 @@ import base64
 import csv
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -160,6 +161,104 @@ Body text.
             # Broken organic stream: 2 open legs (one real gap), 1 terminal arrowhead.
             self.assertEqual((2, 1), count_legs_and_arrows("#d55e00"))
 
+            def compile_svg(typ_file: Path) -> str:
+                out_svg = typ_file.with_suffix(".svg")
+                cmd = [typst_bin, "compile", "--root", str(project), "--format", "svg",
+                       "--ignore-system-fonts", "--ignore-embedded-fonts"]
+                for directory_path in font_dirs:
+                    cmd += ["--font-path", directory_path]
+                cmd += ["--", str(typ_file), str(out_svg)]
+                res = subprocess.run(cmd, cwd=project, capture_output=True, text=True)
+                self.assertEqual(0, res.returncode, res.stdout + res.stderr)
+                return out_svg.read_text(encoding="utf-8")
+
+            # Crossing gap encroaching on terminal arrow clearance must fail fast; exact clearance succeeds.
+            near_end_typ = project / "near_end_crossing.typ"
+            near_end_typ.write_text(
+                '#import "lib.typ": flowsheet, ortho-stream, crossing-bridge\n'
+                '#set page(width: auto, height: auto, margin: 4pt)\n'
+                '#flowsheet({\n'
+                '  ortho-stream((0, 0), (20, 0), kind: "aqueous",\n'
+                '    breaks: (crossing-bridge((16.9, 0), gap: 6),))\n'
+                '})\n',
+                encoding="utf-8",
+            )
+            near_end_run = subprocess.run(
+                [sys.executable, "scripts/build.py", near_end_typ.name],
+                cwd=project, capture_output=True, text=True,
+            )
+            self.assertNotEqual(0, near_end_run.returncode)
+            self.assertIn("terminal arrow clearance", near_end_run.stderr)
+
+            clear_end_typ = project / "clear_end_crossing.typ"
+            clear_end_typ.write_text(
+                '#import "lib.typ": flowsheet, ortho-stream, crossing-bridge\n'
+                '#set page(width: auto, height: auto, margin: 4pt)\n'
+                '#flowsheet({\n'
+                '  ortho-stream((0, 0), (20, 0), kind: "aqueous",\n'
+                '    breaks: (crossing-bridge((11, 0), gap: 6),))\n'
+                '})\n',
+                encoding="utf-8",
+            )
+            clear_svg = compile_svg(clear_end_typ)
+            clear_stroked = re.findall(r'<path[^>]+stroke="#0072b2"[^>]+d="([^"]+)"', clear_svg, re.I)
+            self.assertEqual(2, sum(1 for d in clear_stroked if not d.strip().endswith("Z")))
+            self.assertEqual(1, sum(1 for d in clear_stroked if d.strip().endswith("Z")))
+
+            # Normal state preserves caller-inherited text color; active/muted still override.
+            color_typ = project / "normal_text_color.typ"
+            color_typ.write_text(
+                '#import "lib.typ": draw, unit-label, process-block, control-loop\n'
+                '#import "@preview/cetz:0.5.3": canvas\n'
+                '#set page(width: auto, height: auto, margin: 4pt)\n'
+                '#set text(font: "Latin Modern Roman", size: 8.5pt, fill: rgb("#aa1122"))\n'
+                '#canvas(length: 1pt, {\n'
+                '  unit-label((0, 0), [Inherited])\n'
+                '  process-block((60, 0), "blk", [Block])\n'
+                '  control-loop((120, 0), "TIC")\n'
+                '  unit-label((0, -25), [Active], state: "active")\n'
+                '  unit-label((60, -25), [Muted], state: "muted")\n'
+                '})\n',
+                encoding="utf-8",
+            )
+            color_svg = compile_svg(color_typ).lower()
+            self.assertIn('fill="#aa1122"', color_svg)
+            self.assertIn('fill="#0072b2"', color_svg)
+            self.assertIn('fill="#525c64"', color_svg)
+            self.assertNotIn('fill="#202830"', color_svg)
+
+            # Unlabeled dz-slice still renders both slice lines and the thickness bracket without text.
+            slice_typ = project / "unlabeled_dz_slice.typ"
+            slice_typ.write_text(
+                '#import "lib.typ": flowsheet, dz-slice\n'
+                '#set page(width: auto, height: auto, margin: 4pt)\n'
+                '#flowsheet({ dz-slice((0, 0), label: none) })\n',
+                encoding="utf-8",
+            )
+            slice_svg = compile_svg(slice_typ)
+            self.assertEqual(3, len(re.findall(r'<path[^>]+stroke="#697680"', slice_svg, re.I)))
+            self.assertNotIn("<use ", slice_svg)
+
+            # Single-source stream spec: removing one entry from stream-specs removes badge and table row.
+            trimmed_typ = project / "examples/highlighted-hmb-trimmed.typ"
+            orig_hmb_src = (project / "examples/highlighted-hmb.typ").read_text(encoding="utf-8")
+            trimmed_src, count = re.subn(
+                r'\s*\(id: "S5",[^\n]*\),\n', "\n", orig_hmb_src, count=1
+            )
+            self.assertEqual(1, count)
+            trimmed_typ.write_text(trimmed_src, encoding="utf-8")
+            trimmed_run = subprocess.run(
+                [sys.executable, "scripts/build.py", "--check", str(trimmed_typ.relative_to(project))],
+                cwd=project, capture_output=True, text=True,
+            )
+            self.assertEqual(0, trimmed_run.returncode, trimmed_run.stdout + trimmed_run.stderr)
+            trimmed_text = subprocess.check_output(
+                ["pdftotext", "-layout", str(trimmed_typ.with_suffix(".pdf")), "-"], text=True
+            )
+            self.assertNotIn("S5", trimmed_text)
+            self.assertNotIn("24.10", trimmed_text)
+            self.assertIn("S4", trimmed_text)
+
             # CSV/JSON H&MB parity, retained value propagation, and duplicate/unknown ID failures.
             csv_pdf = project / "examples/highlighted-hmb.pdf"
             csv_text = subprocess.check_output(["pdftotext", "-layout", str(csv_pdf), "-"], text=True)
@@ -233,6 +332,40 @@ Body text.
             )
             self.assertNotEqual(0, unknown_run.returncode)
             self.assertIn("unknown stream_id", unknown_run.stderr)
+
+            # Whitespace-padded stream_id is normalized consistently across hmb-data, stream-badge, and hmb-table.
+            padded_typ = project / "padded_hmb.typ"
+            padded_typ.write_text(
+                '#import "lib.typ": flowsheet, hmb-data, stream-badge, hmb-table\n'
+                '#set page(width: auto, height: auto, margin: 4pt)\n'
+                '#let d = hmb-data(((stream_id: " S1 ", flow: "1.25"),))\n'
+                '#stack(flowsheet({ stream-badge((0, 0), " S1 ", d) }), hmb-table(d, (("flow", [Flow]),), ids: (" S1 ",)))\n',
+                encoding="utf-8",
+            )
+            padded_run = subprocess.run(
+                [sys.executable, "scripts/build.py", "--check", padded_typ.name],
+                cwd=project, capture_output=True, text=True,
+            )
+            self.assertEqual(0, padded_run.returncode, padded_run.stdout + padded_run.stderr)
+            padded_text = subprocess.check_output(
+                ["pdftotext", "-layout", str(padded_typ.with_suffix(".pdf")), "-"], text=True
+            )
+            self.assertIn("S1", padded_text)
+            self.assertIn("1.25", padded_text)
+
+            padded_dup_typ = project / "padded_dup_hmb.typ"
+            padded_dup_typ.write_text(
+                '#import "lib.typ": hmb-data, hmb-table\n'
+                '#let d = hmb-data(((stream_id: "S1", flow: "1.0"),))\n'
+                '#hmb-table(d, (("flow", [Flow]),), ids: ("S1", " S1 "))\n',
+                encoding="utf-8",
+            )
+            padded_dup_run = subprocess.run(
+                [sys.executable, "scripts/build.py", padded_dup_typ.name],
+                cwd=project, capture_output=True, text=True,
+            )
+            self.assertNotEqual(0, padded_dup_run.returncode)
+            self.assertIn("duplicate stream_id", padded_dup_run.stderr)
 
     def test_latex_figure_styles_and_recipes_compile(self):
         for tool in ("latexmk", "lualatex", "kpsewhich"):
@@ -506,6 +639,29 @@ Body text.
         deck = styles_dir / "pse-deck.mplstyle"
         serif = styles_dir / "pse-serif.mplstyle"
 
+        # Cold import in a fresh subprocess with empty MPLCONFIGDIR must not import matplotlib,
+        # invoke subprocesses (e.g. fc-list), or write font caches.
+        with tempfile.TemporaryDirectory() as cold_dir:
+            mpl_config = Path(cold_dir) / "mplconfig"
+            mpl_config.mkdir()
+            cold_env = dict(os.environ, MPLCONFIGDIR=str(mpl_config))
+            cold_probe = (
+                "import importlib.util, subprocess, sys\n"
+                "def _forbid(*a, **kw):\n"
+                "    raise AssertionError(f'unexpected subprocess on import: {a!r}')\n"
+                "subprocess.Popen = _forbid\n"
+                "spec = importlib.util.spec_from_file_location('pse_plots_cold', sys.argv[1])\n"
+                "mod = importlib.util.module_from_spec(spec)\n"
+                "spec.loader.exec_module(mod)\n"
+                "assert 'matplotlib' not in sys.modules, 'matplotlib imported on cold load'\n"
+            )
+            cold_run = subprocess.run(
+                [sys.executable, "-c", cold_probe, str(helper_path)],
+                env=cold_env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, cold_run.returncode, cold_run.stdout + cold_run.stderr)
+            self.assertEqual([], list(mpl_config.iterdir()))
+
         rc_before_import = dict(plt.rcParams)
         spec = importlib.util.spec_from_file_location("pse_plots_test_mod", helper_path)
         pse_plots = importlib.util.module_from_spec(spec)
@@ -585,30 +741,42 @@ Body text.
                 self.assertIn("Membrane", text)
                 self.assertIn("Total", text)
 
-            # 2. Tornado sorting with tie preservation and regime boundaries.
-            fig, ax = plt.subplots(figsize=(6.0, 3.2))
-            try:
-                pse_plots.tornado(
-                    ax,
-                    cases=[
-                        ("Tie A", 48.0, 52.0),       # span 4.0
-                        ("Widest", 44.0, 54.0),      # span 10.0
-                        ("Tie B", 51.0, 47.0),       # span 4.0 (after Tie A)
-                        ("Narrow", 49.0, 51.0),      # span 2.0
-                    ],
-                    baseline=50.0,
-                    regimes=[("Target", 45.0, 48.5)],
-                )
-                tick_labels = [t.get_text() for t in ax.get_yticklabels()]
-                self.assertEqual(["Widest", "Tie A", "Tie B", "Narrow"], tick_labels)
-                # Baseline line + two regime boundary lines exist at expected x coordinates.
-                vlines_x = [line.get_xdata()[0] for line in ax.get_lines() if len(line.get_xdata()) == 2 and line.get_xdata()[0] == line.get_xdata()[1]]
-                self.assertIn(50.0, vlines_x)
-                self.assertIn(45.0, vlines_x)
-                self.assertIn(48.5, vlines_x)
-                fig.savefig(out / "tornado.pdf")
-            finally:
-                plt.close(fig)
+            # 2. Tornado sorting with tie preservation, regime boundaries, x-margin clearance, and pre-inverted axes.
+            for pre_invert in (False, True):
+                fig, ax = plt.subplots(figsize=(6.0, 3.2))
+                try:
+                    if pre_invert:
+                        ax.invert_yaxis()
+                    pse_plots.tornado(
+                        ax,
+                        cases=[
+                            ("Tie A", 48.0, 52.0),       # span 4.0
+                            ("Widest", 44.0, 54.0),      # span 10.0
+                            ("Tie B", 51.0, 47.0),       # span 4.0 (after Tie A)
+                            ("Narrow", 49.0, 51.0),      # span 2.0
+                        ],
+                        baseline=50.0,
+                        regimes=[("Target", 45.0, 48.5)],
+                    )
+                    tick_labels = [t.get_text() for t in ax.get_yticklabels()]
+                    self.assertEqual(["Widest", "Tie A", "Tie B", "Narrow"], tick_labels)
+                    self.assertTrue(ax.yaxis_inverted())
+                    fig.canvas.draw()
+                    # Top row ("Widest", y=0) must render above bottom row ("Narrow", y=3).
+                    self.assertGreater(ax.transData.transform((50.0, 0))[1], ax.transData.transform((50.0, 3))[1])
+                    # X-axis limits must pad past both extreme endpoints so markers are not clipped by spines.
+                    x_lo, x_hi = ax.get_xlim()
+                    self.assertLess(x_lo, 44.0)
+                    self.assertGreater(x_hi, 54.0)
+                    # Baseline line + two regime boundary lines exist at expected x coordinates.
+                    vlines_x = [line.get_xdata()[0] for line in ax.get_lines() if len(line.get_xdata()) == 2 and line.get_xdata()[0] == line.get_xdata()[1]]
+                    self.assertIn(50.0, vlines_x)
+                    self.assertIn(45.0, vlines_x)
+                    self.assertIn(48.5, vlines_x)
+                    if not pre_invert:
+                        fig.savefig(out / "tornado.pdf")
+                finally:
+                    plt.close(fig)
 
             # 3. Gallery pages: 5 panels in 2x2 grid -> 2 pages, 4 visible then 1 visible + 3 hidden.
             drawn: list[str] = []
@@ -630,34 +798,44 @@ Body text.
                 for page in pages:
                     plt.close(page)
 
-            # 4. Benchmark comparison: order, marker/interval/reference coordinates, validation.
-            fig, ax = plt.subplots(figsize=(6.0, 3.0))
-            try:
-                pse_plots.benchmark_comparison(
-                    ax,
-                    cases=[
-                        ("First", 2.0, 1.8, 2.3),
-                        ("Second", 2.5, None, None),
-                        ("Third", 1.7, 1.5, 1.9),
-                    ],
-                    reference=("Ref.", 2.1),
-                )
-                self.assertEqual(["First", "Second", "Third"], [t.get_text() for t in ax.get_yticklabels()])
-                point_line = [line for line in ax.get_lines() if line.get_marker() == "o"][0]
-                np.testing.assert_allclose([2.0, 2.5, 1.7], point_line.get_xdata())
-                np.testing.assert_allclose([0, 1, 2], point_line.get_ydata())
-                ref_lines = [line for line in ax.get_lines() if line.get_label() == "Ref."]
-                self.assertEqual(1, len(ref_lines))
-                self.assertAlmostEqual(2.1, ref_lines[0].get_xdata()[0])
-                # Two interval bars correspond to First (1.8..2.3) and Third (1.5..1.9).
-                segments = ax.collections[0].get_segments()
-                self.assertEqual(2, len(segments))
-                np.testing.assert_allclose([1.8, 2.3], sorted(segments[0][:, 0]))
-                np.testing.assert_allclose([1.5, 1.9], sorted(segments[1][:, 0]))
-                with self.assertRaises(ValueError):
-                    pse_plots.benchmark_comparison(ax, [("Bad", 2.0, 1.8, None)])
-            finally:
-                plt.close(fig)
+            # 4. Benchmark comparison: order, out-of-interval points, pre-inverted axes, reference, validation.
+            for pre_invert in (False, True):
+                fig, ax = plt.subplots(figsize=(6.0, 3.0))
+                try:
+                    if pre_invert:
+                        ax.invert_yaxis()
+                    pse_plots.benchmark_comparison(
+                        ax,
+                        cases=[
+                            ("First", 2.0, 1.8, 2.3),
+                            ("Second", 2.5, None, None),
+                            ("Outside high", 2.5, 1.8, 2.3),
+                            ("Third", 1.7, 1.5, 1.9),
+                        ],
+                        reference=("Ref.", 2.1),
+                    )
+                    self.assertEqual(["First", "Second", "Outside high", "Third"], [t.get_text() for t in ax.get_yticklabels()])
+                    self.assertTrue(ax.yaxis_inverted())
+                    fig.canvas.draw()
+                    self.assertGreater(ax.transData.transform((2.0, 0))[1], ax.transData.transform((2.0, 3))[1])
+                    point_line = [line for line in ax.get_lines() if line.get_marker() == "o"][0]
+                    np.testing.assert_allclose([2.0, 2.5, 2.5, 1.7], point_line.get_xdata())
+                    np.testing.assert_allclose([0, 1, 2, 3], point_line.get_ydata())
+                    ref_lines = [line for line in ax.get_lines() if line.get_label() == "Ref."]
+                    self.assertEqual(1, len(ref_lines))
+                    self.assertAlmostEqual(2.1, ref_lines[0].get_xdata()[0])
+                    # Three interval bars correspond to First (1.8..2.3), Outside high (1.8..2.3), Third (1.5..1.9).
+                    segments = ax.collections[0].get_segments()
+                    self.assertEqual(3, len(segments))
+                    np.testing.assert_allclose([1.8, 2.3], sorted(segments[0][:, 0]))
+                    np.testing.assert_allclose([1.8, 2.3], sorted(segments[1][:, 0]))
+                    np.testing.assert_allclose([1.5, 1.9], sorted(segments[2][:, 0]))
+                    with self.assertRaises(ValueError):
+                        pse_plots.benchmark_comparison(ax, [("Bad", 2.0, 1.8, None)])
+                    with self.assertRaises(ValueError):
+                        pse_plots.benchmark_comparison(ax, [("Inverted", 2.0, 2.3, 1.8)])
+                finally:
+                    plt.close(fig)
 
 
 if __name__ == "__main__":

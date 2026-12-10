@@ -15,7 +15,7 @@
       control-stroke: 0.6pt + ink,
       control-fill: white,
       motor-fill: white,
-      text: ink,
+      text: none,
     )
   } else if state == "active" {
     let blue = rgb("#0072B2")
@@ -72,11 +72,13 @@
   canvas(length: 1pt, body)
 }
 
+#let state-text(pal, body) = if pal.text == none { body } else { text(fill: pal.text, body) }
+
 #let unit-label(at, body, state: "normal") = {
   let pal = state-palette(state)
   draw.content(
     at,
-    align(center, text(fill: pal.text, strong(body))),
+    align(center, state-text(pal, strong(body))),
     anchor: "north",
   )
 }
@@ -134,6 +136,7 @@
   }
   let st = stream-stroke(kind, dashed: dashed)
   let eps = 1e-4
+  let arrow-clearance = 6.0
 
   draw.get-ctx(ctx => {
     let raw-waypoints = (start, ..via, end).map(c => resolve-2d(ctx, c))
@@ -240,6 +243,9 @@
       let (seg-idx, t, seg-len) = matches.at(0)
       if t - half <= eps or t + half >= seg-len - eps {
         panic("crossing-bridge gap at " + repr(br.at) + " touches an elbow or endpoint")
+      }
+      if seg-idx == seg-count - 1 and seg-len - (t + half) < arrow-clearance - eps {
+        panic("crossing-bridge gap at " + repr(br.at) + " overlaps the terminal arrow clearance zone")
       }
       seg-breaks.at(seg-idx).push((t - half, t + half))
     }
@@ -375,12 +381,20 @@
   }
 }
 
+#let normalize-stream-id(id, caller) = {
+  if type(id) != str or id.trim() == "" {
+    panic("unknown stream_id in " + caller + ": " + repr(id))
+  }
+  id.trim()
+}
+
 #let stream-badge(at, id, data, shape: "diamond") = {
   check-hmb-data(data)
-  if type(id) != str or id not in data.rows {
+  let sid = normalize-stream-id(id, "stream-badge")
+  if sid not in data.rows {
     panic("unknown stream_id in stream-badge: " + repr(id))
   }
-  stream-number(at, id, shape: shape)
+  stream-number(at, sid, shape: shape)
 }
 
 #let hmb-table(data, columns, ids: auto) = {
@@ -410,16 +424,17 @@
       panic("hmb-table ids must be auto or a non-empty array of stream IDs")
     }
     let seen-ids = ()
-    for sid in ids {
-      if type(sid) != str or sid not in data.rows {
-        panic("unknown stream_id in hmb-table: " + repr(sid))
+    for raw-id in ids {
+      let sid = normalize-stream-id(raw-id, "hmb-table")
+      if sid not in data.rows {
+        panic("unknown stream_id in hmb-table: " + repr(raw-id))
       }
       if sid in seen-ids {
         panic("duplicate stream_id in hmb-table: " + repr(sid))
       }
       seen-ids.push(sid)
     }
-    ids
+    seen-ids
   }
 
   let headers = ([Stream], ..columns.map(c => c.at(1)))
@@ -456,7 +471,7 @@
     let hw = width / 2
     let hh = height / 2
     rect((-hw, -hh), (hw, hh), stroke: pal.shell, fill: pal.fill)
-    content((0, 0), align(center, text(fill: pal.text, body)))
+    content((0, 0), align(center, state-text(pal, body)))
     anchor("inlet", (-hw, 0))
     anchor("outlet", (hw, 0))
     anchor("top", (0, hh))
@@ -470,7 +485,7 @@
     import draw: *
     translate(at)
     circle((0, 0), radius: 9, stroke: pal.control-stroke, fill: pal.control-fill)
-    content((0, 0), text(size: 6.5pt, weight: "bold", fill: pal.text)[#tag])
+    content((0, 0), state-text(pal, text(size: 6.5pt, weight: "bold")[#tag]))
     anchor("top", (0, 9))
     anchor("bottom", (0, -9))
     anchor("left", (-9, 0))
@@ -561,10 +576,10 @@
     let slice-stroke = (paint: pal.detail-color, thickness: 0.6pt, dash: (2.5pt, 1.5pt))
     line((-hw, hh), (hw, hh), stroke: slice-stroke)
     line((-hw, -hh), (hw, -hh), stroke: slice-stroke)
+    let bx = hw + 7
+    line((bx, hh), (bx + 2.5, hh), (bx + 2.5, -hh), (bx, -hh), stroke: pal.detail)
     if label != none {
-      let bx = hw + 7
-      line((bx, hh), (bx + 2.5, hh), (bx + 2.5, -hh), (bx, -hh), stroke: pal.detail)
-      content((bx + 4.5, 0), text(size: 7.5pt, fill: pal.text, label), anchor: "west")
+      content((bx + 4.5, 0), state-text(pal, text(size: 7.5pt, label)), anchor: "west")
     }
   })
 }
@@ -810,7 +825,7 @@
     import draw: *
     translate(at)
     circle((0, 0), radius: 7, stroke: pal.shell, fill: pal.fill)
-    content((0, 0), text(size: 7pt, weight: "bold", fill: pal.text)[M])
+    content((0, 0), state-text(pal, text(size: 7pt, weight: "bold")[M]))
     anchor("inlet-1", (-7, 0))
     anchor("inlet-2", (0, 7))
     anchor("outlet", (7, 0))
@@ -823,7 +838,7 @@
     import draw: *
     translate(at)
     circle((0, 0), radius: 7, stroke: pal.shell, fill: pal.fill)
-    content((0, 0), text(size: 7pt, weight: "bold", fill: pal.text)[S])
+    content((0, 0), state-text(pal, text(size: 7pt, weight: "bold")[S]))
     anchor("inlet", (-7, 0))
     anchor("outlet-1", (7, 0))
     anchor("outlet-2", (0, -7))

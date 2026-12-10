@@ -12,12 +12,11 @@ import math
 from pathlib import Path
 import shutil
 import subprocess
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from matplotlib import font_manager
-from matplotlib.axes import Axes
-from matplotlib.figure import Figure
-import matplotlib.pyplot as plt
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
 
 
 LATIN_MODERN_FACES = (
@@ -51,6 +50,8 @@ def register_latin_modern() -> bool:
     Returns True when Matplotlib can resolve Latin Modern Roman without falling
     back to the default font (otherwise pse-serif.mplstyle falls back to DejaVu Serif).
     """
+    from matplotlib import font_manager
+
     kpsewhich = shutil.which("kpsewhich")
     if kpsewhich:
         registered = {Path(entry.fname).resolve() for entry in font_manager.fontManager.ttflist if entry.fname}
@@ -225,7 +226,7 @@ def tornado(
     for y, (_, low_val, high_val) in zip(y_positions, ordered):
         left = min(low_val, high_val)
         width = abs(high_val - low_val)
-        ax.barh(
+        bars = ax.barh(
             y,
             width,
             left=left,
@@ -235,6 +236,9 @@ def tornado(
             linewidth=0.8,
             zorder=3,
         )
+        # Clear barh sticky x-edges so x-margins pad both left and right endpoint markers.
+        for bar in bars:
+            bar.sticky_edges.x.clear()
 
     low_values = [entry[1] for entry in ordered]
     high_values = [entry[2] for entry in ordered]
@@ -264,7 +268,9 @@ def tornado(
 
     ax.set_yticks(y_positions)
     ax.set_yticklabels([entry[0] for entry in ordered])
-    ax.invert_yaxis()
+    if not ax.yaxis_inverted():
+        ax.invert_yaxis()
+    ax.margins(x=0.08)
     ax.legend(loc="best")
     return ax
 
@@ -280,6 +286,8 @@ def gallery_pages(
     """Yield paginated grid figures in input order, hiding unused axes on the last page."""
     if rows < 1 or cols < 1:
         raise ValueError("rows and cols must be positive integers")
+    import matplotlib.pyplot as plt
+
     per_page = rows * cols
     for start in range(0, len(items), per_page):
         chunk = items[start : start + per_page]
@@ -305,9 +313,8 @@ def benchmark_comparison(
     labels: list[str] = []
     values: list[float] = []
     interval_indices: list[int] = []
-    interval_values: list[float] = []
-    low_errs: list[float] = []
-    high_errs: list[float] = []
+    interval_mids: list[float] = []
+    interval_halves: list[float] = []
 
     for idx, (label, value, lower, upper) in enumerate(cases):
         if not isinstance(label, str) or not label.strip():
@@ -318,12 +325,12 @@ def benchmark_comparison(
         if lower is not None and upper is not None:
             lo = _check_finite(lower, f"lower bound for {label}")
             hi = _check_finite(upper, f"upper bound for {label}")
-            if not (lo <= val <= hi):
-                raise ValueError(f"benchmark interval for {label!r} requires lower <= value <= upper")
+            if lo > hi:
+                raise ValueError(f"benchmark interval for {label!r} requires lower <= upper, got ({lo}, {hi})")
+            half = 0.5 * (hi - lo)
             interval_indices.append(idx)
-            interval_values.append(val)
-            low_errs.append(val - lo)
-            high_errs.append(hi - val)
+            interval_mids.append(lo + half)
+            interval_halves.append(half)
         labels.append(label)
         values.append(val)
 
@@ -337,9 +344,9 @@ def benchmark_comparison(
 
     if interval_indices:
         ax.errorbar(
-            interval_values,
+            interval_mids,
             interval_indices,
-            xerr=[low_errs, high_errs],
+            xerr=interval_halves,
             fmt="none",
             ecolor=_TOTAL_COLOR,
             capsize=3,
@@ -357,7 +364,8 @@ def benchmark_comparison(
 
     ax.set_yticks(y_positions)
     ax.set_yticklabels(labels)
-    ax.invert_yaxis()
+    if not ax.yaxis_inverted():
+        ax.invert_yaxis()
     if reference is not None:
         ax.legend(loc="best")
     return ax

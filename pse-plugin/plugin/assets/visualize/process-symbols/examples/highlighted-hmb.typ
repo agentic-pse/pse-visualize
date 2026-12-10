@@ -4,18 +4,39 @@
 
 #let hmb = hmb-data(csv("highlighted-hmb.csv", row-type: dictionary))
 
-// Single source for stream badge positions and the displayed H&MB table subset.
-#let route-badges = (
-  ("S1", (32, 10)),
-  ("S2", (120, 10)),
-  ("S3", (183, 18)),
-  ("S4", (296, 18)),
-  ("S5", (392, 18)),
-  ("S6", (304, -27)),
-  ("S7", (304, 41)),
-  ("S8", (102, -34)),
+#let cross-x = 200
+
+// Single source for stream routes, badge placements, and the displayed H&MB table subset.
+#let stream-specs = (
+  (id: "S1", start: (12, 0), end: "clarifier.inlet", badge: (32, 10)),
+  (id: "S2", start: "clarifier.outlet", end: "feed-pump.inlet", badge: (120, 10)),
+  (id: "S3", start: "feed-pump.outlet", end: "preheater.hot-inlet", badge: (183, 18)),
+  (id: "S4", start: "preheater.hot-outlet", end: "membrane.feed", badge: (296, 18)),
+  (id: "S5", start: "membrane.retentate", end: (420, 7), dashed: true, badge: (392, 18)),
+  (id: "S6", start: "membrane.permeate", end: "preheater.cold-inlet", first: "vertical", badge: (304, -27)),
+  // Recovered permeate returns above the main train, breaking its vertical leg at the crossing with S3
+  (
+    id: "S7",
+    start: "preheater.cold-outlet",
+    end: (420, 30),
+    via: ((cross-x, -17), (cross-x, 30)),
+    breaks: (
+      crossing-bridge((horizontal: (cross-x, 0), vertical: "preheater.hot-inlet"), gap: 7),
+    ),
+    badge: (304, 41),
+  ),
+  // Clarifier solids underflow
+  (
+    id: "S8",
+    start: "clarifier.solids-outlet",
+    end: (128, -34),
+    first: "vertical",
+    kind: "utility",
+    shape: "circle",
+    badge: (102, -34),
+  ),
 )
-#let displayed-ids = route-badges.map(entry => entry.at(0))
+#let displayed-ids = stream-specs.map(spec => spec.id)
 
 #let columns = (
   ("mass_flow_kg_s", [Mass flow (kg/s)]),
@@ -35,37 +56,25 @@
   plate-exchanger((248, -5), "preheater", drop: 24, state: st("preheater"))
   membrane((346, 2.5), "membrane", state: st("membrane"))
 
-  unit-label((76, -24), [Clarifier], state: st("clarifier"))
+  unit-label((76, 19), [Clarifier], state: st("clarifier"))
   unit-label((154, -18), [Feed pump], state: st("feed-pump"))
   unit-label((248, -28), [Plate HX], state: st("preheater"))
   unit-label((346, -24), [Membrane], state: st("membrane"))
 
-  // Main feed, pretreatment, heat exchange, and membrane separation
-  ortho-stream((12, 0), "clarifier.inlet", kind: "aqueous")
-  ortho-stream("clarifier.outlet", "feed-pump.inlet", kind: "aqueous")
-  ortho-stream("feed-pump.outlet", "preheater.hot-inlet", kind: "aqueous")
-  ortho-stream("preheater.hot-outlet", "membrane.feed", kind: "aqueous")
-  ortho-stream("membrane.retentate", (420, 7), kind: "aqueous", dashed: true)
-  ortho-stream("membrane.permeate", "preheater.cold-inlet", first: "vertical", kind: "aqueous")
+  for spec in stream-specs {
+    ortho-stream(
+      spec.start,
+      spec.end,
+      via: spec.at("via", default: ()),
+      first: spec.at("first", default: "horizontal"),
+      kind: spec.at("kind", default: "aqueous"),
+      dashed: spec.at("dashed", default: false),
+      breaks: spec.at("breaks", default: ()),
+    )
+  }
 
-  // Recovered permeate returns above the main train, breaking its vertical leg at the crossing with S3
-  let cross-x = 200
-  ortho-stream(
-    "preheater.cold-outlet",
-    (420, 30),
-    via: ((cross-x, -17), (cross-x, 30)),
-    first: "horizontal",
-    kind: "aqueous",
-    breaks: (
-      crossing-bridge((horizontal: (cross-x, 0), vertical: "preheater.hot-inlet"), gap: 7),
-    ),
-  )
-
-  // Clarifier solids underflow
-  ortho-stream("clarifier.solids-outlet", (128, -34), first: "vertical", kind: "utility")
-
-  for (sid, pos) in route-badges {
-    stream-badge(pos, sid, hmb, shape: if sid == "S8" { "circle" } else { "diamond" })
+  for spec in stream-specs {
+    stream-badge(spec.badge, spec.id, hmb, shape: spec.at("shape", default: "diamond"))
   }
 
   content((12, -6), text(size: 7.5pt)[Raw feed], anchor: "north-west")
