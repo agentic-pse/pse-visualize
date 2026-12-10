@@ -1145,8 +1145,8 @@ class VisualQaCompiledTexFixtureTests(unittest.TestCase):
             pdf = Path(tmp) / "split-cvd.pdf"
             doc = pymupdf.open()
             page = doc.new_page(width=400, height=200)
-            page.draw_rect(pymupdf.Rect(20, 40, 200, 140), fill=(0.0, 0.75, 0.25), color=None)
-            page.draw_rect(pymupdf.Rect(200, 40, 380, 140), fill=(0.85, 0.15, 0.55), color=None)
+            page.draw_rect(pymupdf.Rect(20, 40, 200, 140), fill=(0 / 255, 144 / 255, 63 / 255), color=None)
+            page.draw_rect(pymupdf.Rect(200, 40, 380, 140), fill=(240 / 255, 48 / 255, 160 / 255), color=None)
             page.insert_text((110, 95), "Black text spanning green and magenta", fontsize=11, fontname="helv", color=(0, 0, 0))
             doc.save(pdf)
             doc.close()
