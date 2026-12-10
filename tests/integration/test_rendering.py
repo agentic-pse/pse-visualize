@@ -624,6 +624,65 @@ Body text.
                 self.assertEqual(before, {key: plt.rcParams[key] for key in loaded})
                 self.assertEqual([], [str(warning.message) for warning in caught])
 
+    def test_pse_beamer_style_renders_textwidth_vector_pdf_with_slide_type_sizes(self):
+        for module in ("matplotlib", "pymupdf"):
+            if importlib.util.find_spec(module) is None:
+                self.skipTest(f"{module} is required for the Beamer style rendering check")
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        import numpy as np
+        import pymupdf
+
+        styles_dir = ROOT / "plugin/assets/visualize/project/matplotlib"
+        # A customized manuscript base must not shrink deck typography.
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            journal = out / "journal.mplstyle"
+            journal.write_text("font.size: 7\nxtick.labelsize: 6\nytick.labelsize: 6\naxes.labelsize: 7\n")
+            with plt.style.context([styles_dir / "pse.mplstyle", journal, styles_dir / "pse-beamer.mplstyle"]):
+                self.assertEqual("#0072b2", plt.rcParams["axes.prop_cycle"].by_key()["color"][0].lower())
+                fig, ax = plt.subplots()
+                try:
+                    x = np.linspace(0.0, 1.0, 41)
+                    for group, entry in zip(range(3), plt.rcParams["axes.prop_cycle"]):
+                        ax.plot(x, np.exp(-x) + group, **{**entry, "marker": "None"}, label=f"Case {group + 1}")
+                    ax.set_xlabel("Absorber height (m)")
+                    ax.set_ylabel("Loading (mol/mol)")
+                    ax.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0))
+                    pdf = out / "beamer-plot.pdf"
+                    fig.savefig(pdf)
+                finally:
+                    plt.close(fig)
+
+            with pymupdf.open(pdf) as doc:
+                page = doc[0]
+                # 14 cm Beamer 16:9 \textwidth (398.34 TeX pt = 396.85 bp) by a 6 cm slot: placed 1:1.
+                self.assertAlmostEqual(14.0, page.rect.width / 72.0 * 2.54, delta=0.05)
+                self.assertAlmostEqual(6.0, page.rect.height / 72.0 * 2.54, delta=0.05)
+                self.assertLessEqual(page.rect.width, 396.85)
+                fonts = page.get_fonts(full=True)
+                self.assertTrue(fonts)
+                self.assertTrue(all(font[1] == "ttf" and font[2] != "Type3" for font in fonts), fonts)
+                sizes = {
+                    span["text"]: round(span["size"], 1)
+                    for block in page.get_text("dict")["blocks"]
+                    for line in block.get("lines", ())
+                    for span in line["spans"]
+                }
+            self.assertEqual(10.0, sizes["Absorber height (m)"])
+            self.assertEqual(10.0, sizes["Loading (mol/mol)"])
+            self.assertEqual(9.0, sizes["Case 1"])
+            self.assertEqual(9.0, sizes["0.0"])
+
+            qa = subprocess.run(
+                [sys.executable, str(ROOT / "plugin/scripts/visualize/latex_visual_qa.py"), str(pdf),
+                 "--profile", "standalone", "--output-dir", str(out / "qa"), "--dpi", "100"],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(0, qa.returncode, qa.stdout + qa.stderr)
+            self.assertEqual([], json.loads((out / "qa/report.json").read_text())["issues"])
+
     def test_matplotlib_overlays_and_pse_plots(self):
         if importlib.util.find_spec("matplotlib") is None:
             self.skipTest("matplotlib is required for overlay and pse_plots checks")

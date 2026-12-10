@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 
 
@@ -103,6 +106,106 @@ class TouyingBuildDeckUnitTests(unittest.TestCase):
         self.assertEqual("MISSING_RESOURCE", errors[0].code)
         self.assertEqual("blocker", errors[0].severity)
         self.assertEqual("worked-visuals.typ:151:18", errors[0].location)
+
+
+    def test_raw_unicode_scripts_are_located_outside_comments_and_scoped_to_local_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "vendor").mkdir()
+            (root / "vendor/lib.typ").write_text("#let v = [CO₂]\n", encoding="utf-8")
+            (root / "parts.typ").write_text("#let slip = [CH₄ slip]\n", encoding="utf-8")
+            deck = root / "deck.typ"
+            deck.write_text(
+                '#import "parts.typ": slip\n'
+                "// CO₂ in a line comment\n"
+                "/* Nm³ in a\n   block comment */\n"
+                '#pse-slide(title: "Bulk CO₂ removal", takeaway: [0.24 kWh/Nm³ at "https://x.org/a" CO₂])\n'
+                "Clean: CO#sub[2], CH#sub[4], Nm#super[3]\n",
+                encoding="utf-8",
+            )
+            deps = root / "deck.deps.json"
+            deps.write_text(json.dumps({"inputs": [
+                str(deck), str(root / "parts.typ"), str(root / "vendor/lib.typ"), "/opt/typst/packages/touying/lib.typ",
+            ]}), encoding="utf-8")
+            sources = self.mod.local_typst_sources(deps, deck.resolve(), root.resolve())
+            self.assertEqual([deck.resolve(), (root / "parts.typ").resolve()], sources)
+            findings = self.mod.find_raw_unicode_scripts(sources)
+            self.assertEqual(
+                [
+                    ("deck.typ", 5, 27, "₂", "#sub[2]"),
+                    ("deck.typ", 5, 61, "³", "#super[3]"),
+                    ("deck.typ", 5, 86, "₂", "#sub[2]"),
+                    ("parts.typ", 1, 16, "₄", "#sub[4]"),
+                ],
+                [(Path(f["file"]).name, f["line"], f["column"], f["char"], f["suggestion"]) for f in findings],
+            )
+
+    def test_missing_glyph_artifacts_in_compiled_pdf_text_are_reported_per_page(self) -> None:
+        try:
+            import pymupdf
+        except ImportError:
+            self.skipTest("PyMuPDF is unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "deck.pdf"
+            doc = pymupdf.open()
+            doc.new_page().insert_text((72, 72), "Clean CO2 slide", fontsize=15)
+            page = doc.new_page()
+            # Map code 0x80 to NUL via ToUnicode, as a blank Latin Modern .notdef glyph extracts.
+            cmap = doc.get_new_xref()
+            doc.update_object(cmap, "<<>>")
+            doc.update_stream(cmap, (
+                b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Nul def /CMapType 2 def "
+                b"1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <80> <0000> endbfchar "
+                b"endcmap CMapName currentdict /CMap defineresource pop end end"
+            ))
+            font = doc.get_new_xref()
+            doc.update_object(font, f"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode {cmap} 0 R >>")
+            doc.xref_set_key(page.xref, "Resources", f"<< /Font << /F {font} 0 R >> >>")
+            stream = doc.get_new_xref()
+            doc.update_object(stream, "<<>>")
+            doc.update_stream(stream, b"BT /F 15 Tf 72 72 Td (Bulk CO\x80 removal) Tj ET")
+            doc.xref_set_key(page.xref, "Contents", f"{stream} 0 R")
+            doc.save(pdf)
+            doc.close()
+            findings, tool_error = self.mod.find_missing_glyphs(pdf)
+            self.assertIsNone(tool_error)
+            self.assertEqual([2], [f["page"] for f in findings])
+            self.assertIn("Bulk CO\ufffd", findings[0]["context"])
+
+    def test_build_fails_on_compiled_missing_glyph_and_passes_with_sub_super(self) -> None:
+        ps_build = self.mod.load_process_symbols_builder(BUILD_DECK, ROOT)
+        if ps_build.find_typst() is None or not ps_build.font_directories():
+            self.skipTest("Typst or Latin Modern fonts are unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            header = '#set page(width: 320pt, height: 120pt)\n#set text(font: "Latin Modern Sans", size: 15pt)\n'
+            cases = {
+                "raw": (header + "Bulk CO₂ removal at 0.24 kWh/Nm³\n", 1),
+                "clean": (header + "Bulk CO#sub[2] removal at 0.24 kWh/Nm#super[3]\n", 0),
+            }
+            for name, (source, exit_code) in cases.items():
+                with self.subTest(name):
+                    (root / f"{name}.typ").write_text(source, encoding="utf-8")
+                    proc = subprocess.run(
+                        [sys.executable, str(BUILD_DECK), "--poster", "--root", str(root),
+                         str(root / f"{name}.typ"), str(root / f"out-{name}")],
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(exit_code, proc.returncode, proc.stdout + proc.stderr)
+                    report = json.loads((root / f"out-{name}/{name}.diagnostics.json").read_text(encoding="utf-8"))
+                    findings = report["findings"]
+                    if exit_code:
+                        self.assertEqual("error", report["status"])
+                        self.assertIn("missing glyph", proc.stderr)
+                        if importlib.util.find_spec("pymupdf") is not None:  # pdftotext drops .notdef glyphs
+                            self.assertTrue(findings["missing_glyphs"])
+                        self.assertEqual(["₂", "³"], [f["char"] for f in findings["raw_unicode_scripts"]])
+                        self.assertIn(f"{name}.typ:3:", proc.stdout)
+                        self.assertIn("#sub[2]", proc.stdout)
+                    else:
+                        self.assertEqual("ok", report["status"])
+                        self.assertEqual([], findings["missing_glyphs"])
+                        self.assertEqual([], findings["raw_unicode_scripts"])
 
 
 if __name__ == "__main__":

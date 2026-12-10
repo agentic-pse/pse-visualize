@@ -1217,5 +1217,203 @@ class VisualQaCompiledTexFixtureTests(unittest.TestCase):
             self.assertIsNotNone(diff2["pages"][0]["overlay"])
 
 
+TOUYING_W, TOUYING_H = 841.89, 473.56
+BANNER_FILL = (0.137, 0.216, 0.231)
+
+
+def add_touying_slide(
+    doc: pymupdf.Document,
+    *,
+    title: str,
+    section: str,
+    takeaway: str,
+    page_no: int,
+    total: int,
+    title_origin: tuple[float, float] = (34.0, 32.6),
+) -> pymupdf.Page:
+    """Mimic pse-deck.typ: 52 pt dark banner (title left, section tag right), takeaway, 15 pt body, footer."""
+    page = doc.new_page(width=TOUYING_W, height=TOUYING_H)
+    draw_rect(page, pymupdf.Rect(0, 0, TOUYING_W, 52), fill=BANNER_FILL, width=0)
+    page.insert_text(title_origin, title, fontsize=19, fontname="hebo", color=(1, 1, 1))
+    tag_w = pymupdf.get_text_length(section, fontname="helv", fontsize=11)
+    page.insert_text((807.9 - tag_w, 29.8), section, fontsize=11, fontname="helv", color=(0.78, 0.83, 0.86))
+    page.insert_text((34, 76.8), takeaway, fontsize=15.5, fontname="hebo", color=(0.1, 0.1, 0.1))
+    for row, text in enumerate(("Lean solvent contacts flue gas counter-currently.", "Intercooling limits the temperature bulge.")):
+        page.insert_text((34, 120 + 24 * row), text, fontsize=15, color=(0.1, 0.1, 0.1))
+    draw_simple_plot(page, 470, 110, w=330, h=250)
+    page.insert_text((34, 452), "PSE Review", fontsize=10, color=(0.25, 0.25, 0.25))
+    page.insert_text((780, 452), f"{page_no} / {total}", fontsize=10, color=(0.25, 0.25, 0.25))
+    draw_line(page, (0, TOUYING_H - 1), (TOUYING_W * page_no / total, TOUYING_H - 1), color=(0.2, 0.4, 0.7), width=2)
+    return page
+
+
+def build_touying_deck(path: Path, *, defects: bool = False) -> None:
+    doc = pymupdf.open()
+    cover = doc.new_page(width=TOUYING_W, height=TOUYING_H)
+    draw_rect(cover, pymupdf.Rect(0, 0, TOUYING_W, 12), fill=BANNER_FILL, width=0)
+    cover.insert_text((48, 200), "Intensified Amine Capture", fontsize=30, fontname="hebo", color=(0.1, 0.1, 0.1))
+    cover.insert_text((48, 240), "Process Systems Engineering Review", fontsize=16, color=(0.1, 0.1, 0.1))
+    # Section tags repeat on slides 3-4 and every takeaway ends with a period (sentence takeaways are allowed).
+    slide2 = add_touying_slide(doc, title="Why intensify the absorber", section="Question",
+                               takeaway="Stripping CO", page_no=2, total=4)
+    # Typst synthesizes #sub[] at 0.6 em with only a ~0.07 em baseline drop.
+    sub_x = 34 + pymupdf.get_text_length("Stripping CO", fontname="hebo", fontsize=15.5)
+    slide2.insert_text((sub_x, 77.9), "2", fontsize=9.3, fontname="hebo", color=(0.1, 0.1, 0.1))
+    rest_x = sub_x + pymupdf.get_text_length("2", fontname="hebo", fontsize=9.3)
+    slide2.insert_text((rest_x, 76.8), " dominates steam duty.", fontsize=15.5, fontname="hebo", color=(0.1, 0.1, 0.1))
+    add_touying_slide(doc, title="Absorber temperature bulge", section="Process Steps",
+                      takeaway="Exothermic absorption pinches equilibrium mid-bed.", page_no=3, total=4)
+    slide4 = add_touying_slide(
+        doc,
+        title="Shifted title ends badly." if defects else "Intercooling recovers loading",
+        section="Process Steps",
+        takeaway="Side-draw cooling raises rich loading.",
+        page_no=4,
+        total=4,
+        title_origin=(46.0, 38.0) if defects else (34.0, 32.6),
+    )
+    if defects:
+        slide4.insert_text((34, 58), "Body line crossing the banner edge", fontsize=15, color=(0.1, 0.1, 0.1))
+        slide4.insert_text((34, 190), "Tiny 8 pt footnote text on a 16:9 Touying canvas", fontsize=8, color=(0.1, 0.1, 0.1))
+        slide4.insert_text((34, 230), "Overlapping", fontsize=15, color=(0.1, 0.1, 0.1))
+        slide4.insert_text((40, 233), "Colliding", fontsize=15, color=(0.1, 0.1, 0.1))
+    doc.save(path)
+    doc.close()
+
+
+class VisualQaTouyingProfileTests(unittest.TestCase):
+    def test_clean_touying_deck_passes_and_beamer_scaling_does_not(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "touying.pdf"
+            build_touying_deck(pdf)
+
+            out = Path(tmp) / "qa"
+            result = run_qa_cli(str(pdf), "--profile", "touying", "--output-dir", str(out), "--dpi", "72")
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            report = json.loads((out / "report.json").read_text())
+            self.assertEqual([], report["issues"])
+            slides = {s["page"]: s for s in report["slides"]}
+            self.assertTrue(slides[1]["is_cover"])
+            self.assertEqual("Absorber temperature bulge", slides[3]["title"])
+            self.assertIn("Process Steps", slides[3]["chrome_lines"])
+
+            # Beamer's width scaling inflates the 10 pt body floor to ~18.6 pt and misreads the banner.
+            out_b = Path(tmp) / "qa-beamer"
+            run_qa_cli(str(pdf), "--profile", "beamer", "--output-dir", str(out_b), "--dpi", "72")
+            beamer_codes = {i["code"] for i in json.loads((out_b / "report.json").read_text())["issues"]}
+            self.assertIn("small_text", beamer_codes)
+
+    def test_touying_profile_flags_tiny_text_title_drift_header_collision_and_overlap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "touying-bad.pdf"
+            build_touying_deck(pdf, defects=True)
+            out = Path(tmp) / "qa"
+            result = run_qa_cli(str(pdf), "--profile", "touying", "--output-dir", str(out), "--dpi", "72")
+            self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+            issues = json.loads((out / "report.json").read_text())["issues"]
+            by_code: dict[str, list[dict]] = {}
+            for issue in issues:
+                by_code.setdefault(issue["code"], []).append(issue)
+
+            self.assertEqual(["Tiny 8 pt footnote text on a 16:9 Touying canvas"], [i["text"] for i in by_code["small_text"]])
+            self.assertEqual(12.0, by_code["small_text"][0]["min_font_size_pt"])
+            drift = by_code["title_alignment_drift"]
+            self.assertEqual([4], [i["page"] for i in drift])
+            self.assertAlmostEqual(12.0, drift[0]["dx_points"], delta=0.5)
+            self.assertEqual(["Shifted title ends badly."], [i["text"] for i in by_code["title_ends_with_period"]])
+            self.assertEqual(["Body line crossing the banner edge"], [i["text"] for i in by_code["header_collision"]])
+            self.assertTrue(any({"Overlapping", "Colliding"} == set(i["text"]) for i in by_code["text_overlap"]))
+
+
+def build_ligature_pdf(path: Path, content: bytes) -> None:
+    """Write a PDF whose /fi and /fl glyphs map to two Unicode chars via ToUnicode, as LuaLaTeX emits them."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=320, height=100)
+    cmap = (
+        b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap "
+        b"/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def "
+        b"/CMapName /Lig def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange "
+        b"2 beginbfchar <80> <00660069> <81> <0066006C> endbfchar "
+        b"endcmap CMapName currentdict /CMap defineresource pop end end"
+    )
+    to_unicode = doc.get_new_xref()
+    doc.update_object(to_unicode, "<<>>")
+    doc.update_stream(to_unicode, cmap)
+    font = doc.get_new_xref()
+    doc.update_object(
+        font,
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /BaseEncoding /WinAnsiEncoding "
+        f"/Differences [128 /fi /fl] >> /ToUnicode {to_unicode} 0 R >>",
+    )
+    doc.xref_set_key(page.xref, "Resources", f"<< /Font << /FL {font} 0 R >> >>")
+    contents = doc.get_new_xref()
+    doc.update_object(contents, "<<>>")
+    doc.update_stream(contents, content)
+    doc.xref_set_key(page.xref, "Contents", f"{contents} 0 R")
+    doc.save(path)
+    doc.close()
+
+
+class VisualQaLigatureTests(unittest.TestCase):
+    def test_glyphless_ligature_continuations_do_not_overlap_but_collisions_do(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            clean = Path(tmp) / "ligatures.pdf"
+            build_ligature_pdf(
+                clean,
+                b"BT /FL 14 Tf 20 50 Td (Uni\x80ed) Tj ET BT /FL 14 Tf 90 50 Td (\x81owsheet) Tj ET "
+                b"BT /FL 14 Tf 180 50 Td (hollow-\x80ber) Tj ET",
+            )
+            # Guard the fixture: the fi glyph must expand to a glyph-less (gid -1) continuation char.
+            with pymupdf.open(clean) as doc:
+                chars = [c for tr in doc[0].get_texttrace() for c in tr["chars"]]
+            self.assertTrue(any(chr(c[0]) == "i" and c[1] == -1 for c in chars))
+            out = Path(tmp) / "qa"
+            result = run_qa_cli(str(clean), "--profile", "standalone", "--output-dir", str(out), "--dpi", "72")
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertEqual([], json.loads((out / "report.json").read_text())["issues"])
+
+            collide = Path(tmp) / "collide.pdf"
+            build_ligature_pdf(collide, b"BT /FL 14 Tf 20 50 Td (Uni\x80ed) Tj ET BT /FL 14 Tf 30 50 Td (\x81owsheet) Tj ET")
+            out2 = Path(tmp) / "qa2"
+            result2 = run_qa_cli(str(collide), "--profile", "standalone", "--output-dir", str(out2), "--dpi", "72")
+            self.assertEqual(1, result2.returncode, result2.stdout + result2.stderr)
+            codes = {i["code"] for i in json.loads((out2 / "report.json").read_text())["issues"]}
+            self.assertIn("text_overlap", codes)
+
+    def test_compiled_lualatex_latin_modern_sans_ligatures_have_no_false_overlap(self) -> None:
+        if not shutil.which("lualatex"):
+            self.skipTest("lualatex is unavailable")
+        if subprocess.run(["kpsewhich", "fontspec.sty"], capture_output=True).returncode:
+            self.skipTest("fontspec.sty is unavailable")
+        body = "Unified hollow-fiber efficiency flowsheet offline baffle"
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, line, expect_overlap in (
+                ("ligatures", body, False),
+                ("collision", "\\makebox[0pt][l]{Unified flowsheet}\\makebox[0pt][l]{offline baffle}", True),
+            ):
+                with self.subTest(name):
+                    (Path(tmp) / f"{name}.tex").write_text(
+                        "\\documentclass{article}\n\\usepackage{fontspec}\n\\setmainfont{Latin Modern Sans}\n"
+                        "\\pagestyle{empty}\n\\begin{document}\n\\noindent " + line + "\n\\end{document}\n",
+                        encoding="utf-8",
+                    )
+                    build = subprocess.run(
+                        ["lualatex", "-interaction=nonstopmode", "-halt-on-error", f"{name}.tex"],
+                        cwd=tmp, capture_output=True, text=True, check=False,
+                    )
+                    if build.returncode and "Latin Modern Sans" in build.stdout:
+                        self.skipTest("Latin Modern Sans OpenType font is unavailable to luaotfload")
+                    self.assertEqual(0, build.returncode, build.stdout[-2000:])
+                    out = Path(tmp) / f"qa-{name}"
+                    result = run_qa_cli(
+                        str(Path(tmp) / f"{name}.pdf"), "--profile", "article",
+                        "--output-dir", str(out), "--dpi", "72",
+                    )
+                    issues = json.loads((out / "report.json").read_text())["issues"]
+                    overlaps = [i for i in issues if i["code"] == "text_overlap"]
+                    self.assertEqual(expect_overlap, bool(overlaps), issues)
+                    self.assertEqual(1 if expect_overlap else 0, result.returncode, result.stdout + result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

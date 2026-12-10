@@ -1,5 +1,5 @@
 # Overlay after pse.mplstyle for a conventional 13.33 x 7.5 in slide's 12 x 5 in slot.
-# On a physically smaller Beamer canvas, scale dimensions and point sizes by slide-width/13.33.
+# For a 16:9 Beamer frame use pse-beamer.mplstyle instead; scale other canvases by slide width.
 figure.figsize: 12, 5
 font.size: 22
 axes.labelsize: 22

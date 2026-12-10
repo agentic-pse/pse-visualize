@@ -42,7 +42,7 @@ separate from rendering, retain exact plotted values and provenance, and select
 only the formats required by the project and intended use.
 
 Use the existing project style; otherwise adopt the shipped Matplotlib starter
-and optional `pse-deck.mplstyle` / `pse-serif.mplstyle` overlays following
+and optional `pse-deck.mplstyle` / `pse-beamer.mplstyle` / `pse-serif.mplstyle` overlays following
 [plotting](../../references/visualize/plotting.md#matplotlib-style-and-sizing),
 and reuse the copyable helpers in `assets/visualize/pse_plots.py` for cost
 bridges, tornado sensitivity charts, paginated galleries, and benchmark

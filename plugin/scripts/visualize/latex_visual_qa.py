@@ -52,6 +52,25 @@ PROFILES = {
         "min_body_pt": 10.0,
         "min_label_pt": 7.0,
         "scale_by_width": True,
+        "deck": True,
+    },
+    # Touying 16:9 (841.89 x 473.56 pt) decks from pse-deck.typ: geometry tolerances scale from the Beamer
+    # 16 cm width, but font floors are calibrated at the Touying canvas (15 pt body, 11 pt banner section tag).
+    "touying": {
+        "edge_margin": 4.0,
+        "edge_margin_x": 8.0,
+        "edge_margin_y": 4.0,
+        "minimum_gap": 2.0,
+        "graphic_gap": 0.75,
+        "min_image_dpi": 150,
+        "min_contrast_ratio": 4.5,
+        "large_contrast_ratio": 3.0,
+        "min_body_pt": 12.0,
+        "min_label_pt": 10.0,
+        "scale_by_width": True,
+        "font_ref_width_pt": 841.89,
+        "deck": True,
+        "header_banner": True,
     },
     "standalone": {
         "edge_margin": 3.0,
@@ -553,6 +572,13 @@ def _scale_factor(profile_name: str, page_width: float) -> float:
     if PROFILES[profile_name].get("scale_by_width") and page_width > 0:
         return page_width / BEAMER_REF_WIDTH_PT
     return 1.0
+
+
+def _font_floor_scale(profile_name: str, page_width: float) -> float:
+    ref_width = PROFILES[profile_name].get("font_ref_width_pt")
+    if ref_width and page_width > 0:
+        return page_width / ref_width
+    return _scale_factor(profile_name, page_width)
 
 
 # ---------------------------------------------------------------------------
@@ -1077,12 +1103,17 @@ def extract_page_record(page, page_num: int, pymupdf) -> dict:
                 sub_groups.append([ch])
                 continue
             prev = sub_groups[-1][-1]
+            p_orig = prev[2]
+            c_orig = ch[2]
+            # OpenType ligatures (fi, fl, ff, ffi, ffl) expand to extra glyph-less (gid -1) chars at the
+            # ligature glyph's origin; they continue the same word and are not a backward collision.
+            if ch[1] == -1 and math.hypot(c_orig[0] - p_orig[0], c_orig[1] - p_orig[1]) <= 0.05 * max(1.0, t_size):
+                sub_groups[-1].append(ch)
+                continue
             prev_is_acc = _is_accent_char(chr(prev[0]))
             if ch_is_acc != prev_is_acc:
                 sub_groups.append([ch])
                 continue
-            p_orig = prev[2]
-            c_orig = ch[2]
             delta_n = abs((c_orig[0] - p_orig[0]) * nx + (c_orig[1] - p_orig[1]) * ny)
             p_u0, p_u1 = _box_projection(
                 {"x0": float(prev[3][0]), "y0": float(prev[3][1]), "x1": float(prev[3][2]), "y1": float(prev[3][3])},
@@ -1185,7 +1216,9 @@ def detect_attached_scripts(spans: list[dict]) -> set[tuple[int, int]]:
             delta_n = s_orig_n - b_orig_n
             # Baseline-shifted up (superscript, delta_n < 0) or down (subscript, delta_n > 0).
             is_sup = -0.95 * base["size"] <= delta_n <= -0.15 * base["size"]
-            is_sub = 0.10 * base["size"] <= delta_n <= 0.65 * base["size"]
+            # Typst's synthesized #sub[] is 0.6 em with only ~0.07 em drop, so script-sized glyphs need less shift.
+            min_sub_drop = 0.05 if size_ratio <= 0.65 else 0.10
+            is_sub = min_sub_drop * base["size"] <= delta_n <= 0.65 * base["size"]
             if not (is_sup or is_sub):
                 continue
 
@@ -1323,10 +1356,50 @@ def _normalize_chrome_text(text: str) -> str:
     return re.sub(r"\s+", " ", cleaned).strip().lower()
 
 
+def _box_inside(inner: dict, outer: dict, tol: float = 0.5) -> bool:
+    return (
+        inner["x0"] >= outer["x0"] - tol
+        and inner["y0"] >= outer["y0"] - tol
+        and inner["x1"] <= outer["x1"] + tol
+        and inner["y1"] <= outer["y1"] + tol
+    )
+
+
+def _find_header_banner(page: dict) -> dict | None:
+    """Return the full-width top header banner fill (visual coords) holding the slide title, if any."""
+    rot = page["rot_tuple"]
+    w, h = page["rendered_width"], page["rendered_height"]
+    banners = [
+        vf
+        for vf in (_vis_box(fill, rot) for fill in page["fills"])
+        if vf["y0"] <= 1.0 and vf["x0"] <= 1.0 and vf["x1"] >= w - 1.0 and 0.06 * h <= vf["y1"] <= 0.20 * h
+    ]
+    return max(banners, key=lambda vf: vf["y1"], default=None)
+
+
+def _mark_banner_header(page: dict) -> None:
+    """Keep the banner title as audience text; mark banner text right of it (section tag) as chrome."""
+    banner = page["banner"]
+    rot = page["rot_tuple"]
+    inside = [(ln, _vis_box(ln, rot)) for ln in page["lines"] if _box_inside(_vis_box(ln, rot), banner)]
+    if inside:
+        _title_ln, title_vis = max(inside, key=lambda item: (item[0]["size"], -item[1]["x0"]))
+        for ln, vis in inside:
+            if vis["x0"] >= title_vis["x1"]:
+                ln["is_chrome"] = True
+                ln["chrome_band"] = "top"
+                for span in ln["spans"]:
+                    span["is_chrome"] = True
+    page["chrome_top_edge"] = banner["y1"]
+
+
 def assign_slide_chrome(pages: list[dict], profile_name: str) -> None:
     """Identify repeating top/bottom 7% chrome lines and repeated decorative paths/images in visual coords."""
-    if profile_name != "beamer":
+    if not PROFILES[profile_name].get("deck"):
         return
+    use_banner = bool(PROFILES[profile_name].get("header_banner"))
+    for page in pages:
+        page["banner"] = _find_header_banner(page) if use_banner else None
 
     # 1. Text chrome across >= 2 slides in outer 7% top/bottom visual bands.
     if len(pages) >= 2:
@@ -1335,11 +1408,14 @@ def assign_slide_chrome(pages: list[dict], profile_name: str) -> None:
             rot = page["rot_tuple"]
             w = page["rendered_width"]
             h = page["rendered_height"]
-            scale = _scale_factor("beamer", w)
+            scale = _scale_factor(profile_name, w)
             top_limit = 0.07 * h
             bottom_limit = 0.93 * h
             for line in page["lines"]:
                 vis = _vis_box(line, rot)
+                # Banner text (title + section tag) is classified per slide, not by repetition.
+                if page["banner"] is not None and _box_inside(vis, page["banner"]):
+                    continue
                 mid_y = 0.5 * (vis["y0"] + vis["y1"])
                 if mid_y <= top_limit:
                     band = "top"
@@ -1391,6 +1467,10 @@ def assign_slide_chrome(pages: list[dict], profile_name: str) -> None:
             bottom_lines = [_vis_box(ln, rot) for ln in page["lines"] if ln.get("is_chrome") and ln.get("chrome_band") == "bottom"]
             page["chrome_top_edge"] = max((v["y1"] for v in top_lines), default=None)
             page["chrome_bottom_edge"] = min((v["y0"] for v in bottom_lines), default=None)
+
+    for page in pages:
+        if page["banner"] is not None:
+            _mark_banner_header(page)
 
     # 2. Mark repeated decorative drawings/images and full-page backgrounds so G13 ignores them.
     if len(pages) >= 2:
@@ -1639,7 +1719,7 @@ def inspect_page_text_and_edges(
         if line["is_chrome"]:
             continue
 
-        if profile_name == "beamer":
+        if profile.get("deck"):
             top_chrome = page["chrome_top_edge"]
             bottom_chrome = page["chrome_bottom_edge"]
             if bottom_chrome is not None and vis["y1"] > bottom_chrome + 0.5:
@@ -1653,7 +1733,11 @@ def inspect_page_text_and_edges(
                         "overlap_points": round(vis["y1"] - bottom_chrome, 2),
                     }
                 )
-            elif top_chrome is not None and vis["y0"] < top_chrome - 0.5:
+            elif (
+                top_chrome is not None
+                and vis["y0"] < top_chrome - 0.5
+                and not (page.get("banner") is not None and _box_inside(vis, page["banner"]))
+            ):
                 issues.append(
                     {
                         "severity": "warning",
@@ -2101,10 +2185,11 @@ def inspect_font_size_floors(page: dict, profile_name: str) -> list[dict]:
     """Warn on non-chrome, non-script text below profile body/figure-label size floors."""
     profile = PROFILES[profile_name]
     scale = _scale_factor(profile_name, page["rendered_width"])
+    font_scale = _font_floor_scale(profile_name, page["rendered_width"])
     rot = page["rot_tuple"]
-    body_floor = profile["min_body_pt"] * scale
-    label_floor = profile["min_label_pt"] * scale
-    tol = 0.15 * scale  # Accommodates TeX pt (72/72.27 bp = 0.9963 bp) rounding.
+    body_floor = profile["min_body_pt"] * font_scale
+    label_floor = profile["min_label_pt"] * font_scale
+    tol = 0.15 * font_scale  # Accommodates TeX pt (72/72.27 bp = 0.9963 bp) rounding.
 
     artwork = _content_artwork_boxes(page, profile_name)
     tables = page.get("tables") or []
@@ -2203,7 +2288,9 @@ def _infer_slide_title(page: dict) -> tuple[dict | None, str]:
     vis_w = page["rendered_width"]
     vis_h = page["rendered_height"]
     scale = _scale_factor("beamer", vis_w)
-    top_bound = page["chrome_top_edge"] or 0.0
+    # A header banner holds the slide title itself, so search from the banner top.
+    banner = page.get("banner")
+    top_bound = banner["y0"] if banner is not None else (page["chrome_top_edge"] or 0.0)
     max_title_y = 0.30 * vis_h
 
     audience_items: list[tuple[dict, dict, tuple[float, float]]] = []
@@ -2332,10 +2419,11 @@ def _detect_cover_slide(
     return False
 
 
-def inspect_beamer_deck(
-    pages: list[dict], results_pages: set[int] | None
+def inspect_deck(
+    pages: list[dict], results_pages: set[int] | None, profile_name: str = "beamer"
 ) -> tuple[list[dict], list[dict]]:
-    """Run Beamer deck checks (G6, G9, G10, G11, G13) and return (issues, per_slide_metrics)."""
+    """Run slide-deck checks (G6, G9, G10, G11, G13) and return (issues, per_slide_metrics)."""
+    uses_banner = bool(PROFILES[profile_name].get("header_banner"))
     issues: list[dict] = []
     slide_titles: dict[int, tuple[dict | None, str]] = {}
     visual_evidence: dict[int, dict] = {}
@@ -2354,7 +2442,7 @@ def inspect_beamer_deck(
             and (img["y1"] - img["y0"]) >= 20.0 * scale
         ]
         # Content drawings exclude pure images already counted.
-        all_artwork = _content_artwork_boxes(page, "beamer")
+        all_artwork = _content_artwork_boxes(page, profile_name)
         content_drawings = [box for box in all_artwork if "xref" not in box]
         tables = page.get("tables") or []
         has_visual = bool(body_images or content_drawings or tables)
@@ -2440,7 +2528,9 @@ def inspect_beamer_deck(
                 )
 
         if not is_cover and title is not None:
-            comparable_titles.append({**title, "scale": scale})
+            # Banner decks compare only banner titles; cover and section-divider slides have no banner.
+            if not uses_banner or page.get("banner") is not None:
+                comparable_titles.append({**title, "scale": scale})
             # G6: Period-ending slide title (allow ellipsis '...').
             stripped = title["text"].rstrip()
             if stripped.endswith(".") and not stripped.endswith("..."):
@@ -2460,7 +2550,7 @@ def inspect_beamer_deck(
             body_lines = [
                 ln for ln in page["lines"] if not ln["is_chrome"] and ln["id"] not in title_ids
             ]
-            body_floor = PROFILES["beamer"]["min_body_pt"] * scale
+            body_floor = PROFILES[profile_name]["min_body_pt"] * _font_floor_scale(profile_name, page["rendered_width"])
             body_span_sizes = [
                 s["size"]
                 for ln in body_lines
@@ -2798,7 +2888,7 @@ def _apply_matrix_linear(
 def wcag_contrast_floor(size_pt: float, is_bold: bool, profile_name: str, page_width: float) -> float:
     effective_pt = (
         size_pt * (SLIDE_DISPLAY_WIDTH_PT / page_width)
-        if profile_name == "beamer" and page_width > 0
+        if PROFILES[profile_name].get("deck") and page_width > 0
         else size_pt
     )
     if effective_pt >= 18.0 or (is_bold and effective_pt >= 14.0):
@@ -3391,7 +3481,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--results-pages",
         type=str,
         default=None,
-        help="comma-separated one-based page numbers/ranges (e.g. 3,5-7) for Beamer results-slide checks",
+        help="comma-separated one-based page numbers/ranges (e.g. 3,5-7) for Beamer/Touying results-slide checks",
     )
     parser.add_argument("--log", type=Path, default=None, help="optional TeX build .log to parse")
     parser.add_argument(
@@ -3474,8 +3564,8 @@ def main(argv: list[str] | None = None) -> int:
             issues.extend(inspect_embedded_images(page_records, arguments.profile))
 
             slide_metrics: list[dict] | None = None
-            if arguments.profile == "beamer":
-                deck_issues, slide_metrics = inspect_beamer_deck(page_records, results_pages)
+            if PROFILES[arguments.profile].get("deck"):
+                deck_issues, slide_metrics = inspect_deck(page_records, results_pages, arguments.profile)
                 issues.extend(deck_issues)
 
             log_summary: dict | None = None

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Build and check a Typst + Touying deck or plain Typst poster (standard library only).
+"""Build and check a Typst + Touying deck or plain Typst poster (standard library; PyMuPDF optional).
 
 Reuses Typst and Latin Modern `kpsewhich` discovery from the canonical
 `process-symbols/scripts/build.py` (in `vendor/process-symbols/` or the plugin layout),
 emits PDF + `--deps` + compile log + `<pse-slide-meta>` telemetry (`typst eval`),
-checks embedded fonts (`pdffonts`, zero Type 3), and classifies compiler warnings.
+checks embedded fonts (`pdffonts`, zero Type 3) and missing glyphs, lints raw Unicode
+sub/superscripts in local sources, and classifies compiler warnings.
 
 Compiler warning normalization and taxonomy adapted from SeaSlides
 (https://github.com/touying-typ/seaslides), MIT License:
@@ -24,6 +25,7 @@ import shutil
 import subprocess
 import sys
 from typing import Any
+import unicodedata
 
 
 DECK_FONTS = (
@@ -337,6 +339,125 @@ def check_pdffonts(pdf_path: Path) -> tuple[list[str], list[str]]:
     return errors, rows
 
 
+def find_missing_glyphs(pdf_path: Path) -> tuple[list[dict[str, Any]], str | None]:
+    """Find .notdef / NUL / U+FFFD glyphs in compiled PDF text; return (findings, tool error).
+
+    PyMuPDF sees glyph id 0 (.notdef) directly; the `pdftotext` fallback only sees NUL or U+FFFD text.
+    """
+    try:
+        import pymupdf
+    except ImportError:
+        pymupdf = None
+    if pymupdf is not None:
+        with pymupdf.open(str(pdf_path)) as doc:
+            pages_text = [
+                "".join(
+                    "�" if c[1] == 0 or c[0] in (0, 0xFFFD) else chr(c[0])
+                    for trace in page.get_texttrace()
+                    for c in trace.get("chars") or ()
+                )
+                for page in doc
+            ]
+    else:
+        pdftotext = shutil.which("pdftotext")
+        if not pdftotext:
+            return [], "missing-glyph check needs PyMuPDF or 'pdftotext'; neither is available"
+        proc = subprocess.run(
+            [pdftotext, "-enc", "UTF-8", str(pdf_path), "-"],
+            capture_output=True, text=True, errors="replace", check=False,
+        )
+        if proc.returncode != 0:
+            return [], f"pdftotext failed ({(proc.stderr or proc.stdout).strip()})"
+        pages_text = proc.stdout.split("\f")
+    findings: list[dict[str, Any]] = []
+    for page_no, text in enumerate(pages_text, start=1):
+        for match in re.finditer("[\x00�]", text):
+            context = text[max(0, match.start() - 24) : match.end() + 24].replace("\x00", "�")
+            findings.append({"page": page_no, "context": " ".join(context.split())})
+    return findings, None
+
+
+# Latin Modern Sans lacks U+2070-U+208B script digits/signs; Latin-1 ¹²³ render but mismatch #super[] metrics.
+RAW_SCRIPT_CHARS = re.compile("[⁰¹²³⁴-⁻₀-₋]")
+
+
+def _code_outside_comments(text: str) -> str:
+    """Blank `//` and `/* */` comments (keeping strings, columns and newlines) in Typst source."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    in_string = False
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 1
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+            out.append(ch)
+        elif text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            out.append(" " * (end - i))
+            i = end
+            continue
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            out.append("".join(c if c == "\n" else " " for c in text[i:end]))
+            i = end
+            continue
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def local_typst_sources(deps_path: Path, source: Path, project_root: Path) -> list[Path]:
+    """Entry `.typ` plus local `.typ` inputs from Typst `--deps`, excluding packages and vendored libraries."""
+    sources = [source]
+    try:
+        inputs = json.loads(deps_path.read_text(encoding="utf-8")).get("inputs", [])
+    except (OSError, ValueError, AttributeError):
+        return sources
+    for item in inputs:
+        path = Path(item)
+        path = (path if path.is_absolute() else Path.cwd() / path).resolve()
+        if path.suffix != ".typ" or path in sources or not path.is_relative_to(project_root):
+            continue
+        if {"vendor", "process-symbols"} & set(path.relative_to(project_root).parts):
+            continue
+        sources.append(path)
+    return sources
+
+
+def find_raw_unicode_scripts(paths: list[Path]) -> list[dict[str, Any]]:
+    """Report raw Unicode sub/superscripts in authored Typst source with file:line:column and a fix."""
+    findings: list[dict[str, Any]] = []
+    for path in paths:
+        try:
+            code = _code_outside_comments(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+        for line_no, line in enumerate(code.splitlines(), start=1):
+            for match in RAW_SCRIPT_CHARS.finditer(line):
+                char = match.group(0)
+                func = "sub" if "SUBSCRIPT" in unicodedata.name(char) else "super"
+                findings.append(
+                    {
+                        "file": str(path),
+                        "line": line_no,
+                        "column": match.start() + 1,
+                        "char": char,
+                        "suggestion": f"#{func}[{unicodedata.normalize('NFKC', char)}]",
+                    }
+                )
+    return findings
+
+
 def _is_strict_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -438,7 +559,10 @@ def common_typst_flags(root: Path, fonts: list[str], inputs: list[str]) -> list[
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Compile and check a Typst + Touying deck or plain Typst poster.",
-        epilog="Manual telemetry alternative: typst query --field value <source.typ> '<pse-slide-meta>'",
+        epilog=(
+            "Manual telemetry alternative: typst query --field value <source.typ> '<pse-slide-meta>'. "
+            "Then run latex_visual_qa.py on the PDF with --profile touying (deck) or --profile standalone (poster)."
+        ),
     )
     parser.add_argument("source", type=Path, help=".typ deck or poster source file")
     parser.add_argument(
@@ -571,6 +695,10 @@ def main(argv: list[str] | None = None) -> int:
 
     pages = pdf_page_count(pdf_path)
     font_errors, font_rows = check_pdffonts(pdf_path)
+    missing_glyphs, glyph_tool_error = find_missing_glyphs(pdf_path)
+    raw_scripts: list[dict[str, Any]] = []
+    if any("LMSans" in row for row in font_rows):
+        raw_scripts = find_raw_unicode_scripts(local_typst_sources(deps_path, source, project_root))
 
     telemetry_data: list[dict[str, Any]] | None = None
     telemetry_errors: list[str] = []
@@ -601,8 +729,20 @@ def main(argv: list[str] | None = None) -> int:
                 if isinstance(parsed, list):
                     telemetry_data = parsed
 
+    blocker_warnings = [w for w in warnings if w.severity == "blocker"]
+    unit = "page" if args.poster else "slide"
+    failures = [*font_errors, *telemetry_errors]
+    if glyph_tool_error:
+        failures.append(glyph_tool_error)
+    failures.extend(
+        f"missing glyph (blank .notdef/NUL) on {unit} {item['page']}: {item['context']!r}; "
+        "use #sub[]/#super[] or a glyph the deck font contains"
+        for item in missing_glyphs
+    )
+    failures.extend(f"compiler blocker [{w.code}]: {w.message}" for w in blocker_warnings)
+
     report = {
-        "status": "ok",
+        "status": "error" if failures else "ok",
         "compile_returncode": 0,
         "source": str(source),
         "root": str(project_root),
@@ -618,6 +758,8 @@ def main(argv: list[str] | None = None) -> int:
         "findings": {
             "over_budget": over_budget,
             "results_without_visual": results_no_visual,
+            "missing_glyphs": missing_glyphs,
+            "raw_unicode_scripts": raw_scripts,
         },
         "telemetry_errors": telemetry_errors,
     }
@@ -648,16 +790,18 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"FINDING [results-without-visual]: Slide {item['slide']} declares kind=results with has_visual=false: {item['title']}"
             )
+    for item in raw_scripts:
+        print(
+            f"FINDING [raw-unicode-script]: {item['file']}:{item['line']}:{item['column']}: raw {item['char']!r} "
+            f"is missing from or mismatched in Latin Modern Sans; write {item['suggestion']} "
+            "(in a string title, pass content such as [CO#sub[2]] instead)"
+        )
     if warnings:
         print(f"Compiler warnings ({len(warnings)}):")
         for w in warnings:
             loc = f" ({w.location})" if w.location else ""
             print(f"  [{w.code}/{w.severity}]{loc}: {w.message}")
 
-    blocker_warnings = [w for w in warnings if w.severity == "blocker"]
-    failures = [*font_errors, *telemetry_errors]
-    if blocker_warnings:
-        failures.extend(f"compiler blocker [{w.code}]: {w.message}" for w in blocker_warnings)
     if failures:
         for msg in failures:
             print(f"FAIL: {msg}", file=sys.stderr)

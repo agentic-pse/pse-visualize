@@ -132,9 +132,13 @@ For a 16:9 deck, use actual slide and figure-slot dimensions; every plot need
 not be 16:9. On a conventional 13.33 × 7.5 inch slide, copy the optional
 projection overlay `assets/visualize/project/matplotlib/pse-deck.mplstyle`
 beside `pse.mplstyle`: it sets a 12 × 5 inch slot, 22 pt font/labels, 24 pt
-title, 20 pt ticks/legend, 2.5 pt lines, and 8 pt markers. On a physically
-smaller Beamer canvas, scale slot dimensions and all point sizes by
-slide-width/13.33, then check the composed slide. A 12 × 6.75 inch full-slide
+title, 20 pt ticks/legend, 2.5 pt lines, and 8 pt markers. For a 16:9 Beamer
+frame (16 × 9 cm), copy `assets/visualize/project/matplotlib/pse-beamer.mplstyle`
+instead: it sets the full 14 cm text width by a 6 cm slot (5.51 × 2.36 inches),
+10 pt font/labels, 11 pt title, 9 pt ticks/legend, 1.5 pt lines, and 5 pt
+markers, so `\includegraphics[width=\textwidth]` places it at 1:1 and a
+customized manuscript base cannot shrink slide text. For another canvas, scale
+slot dimensions and point sizes by slide width, then check the composed slide. A 12 × 6.75 inch full-slide
 figure is appropriate only if its slot permits it. The actual theme or journal
 can require different settings. See [slide-decks](slide-decks.md) for sizing
 slide text and checking the composed deck.
