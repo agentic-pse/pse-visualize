@@ -1,22 +1,15 @@
-// PSE House Slide Template — Typst + Touying 0.8.0 Prototype
+// PSE House Slide Template — Typst 0.15.1 + Touying 0.8.0
 // Moloch-inspired 16:9 scientific engineering deck with compile-time overflow guards
-// and structured `typst query` slide telemetry.
+// (header, body, divider) and structured `<pse-slide-meta>` JSON telemetry.
 
 #import "@preview/touying:0.8.0": *
+#import "visual-presets.typ": (
+  pse-ink, pse-slate, pse-muted, pse-rule, pse-surface, pse-bg,
+  pse-blue, pse-orange, pse-green, pse-purple,
+  pse-font-sans, pse-font-mono, pse-font-math,
+)
 
-// --- Okabe-Ito + Moloch-inspired palette ---
-#let pse-ink = rgb("#202830")
-#let pse-slate = rgb("#23373B")
-#let pse-muted = rgb("#5B6770")
-#let pse-rule = rgb("#D6DCE0")
-#let pse-surface = rgb("#F4F6F8")
-#let pse-blue = rgb("#0072B2")
-#let pse-orange = rgb("#D55E00")
-#let pse-green = rgb("#009E73")
-#let pse-purple = rgb("#CC79A7")
-#let pse-bg = rgb("#FFFFFF")
-
-// --- Plain-text extraction for word counting & diagnostics ---
+// --- Plain-text extraction for authored word counting and diagnostics ---
 #let _seq-func = [].func()
 #let _space-func = [ ].func()
 #let _block-funcs = (block, par, heading, list.item, enum.item, grid.cell, table.cell, align, pad, rect, box)
@@ -58,7 +51,7 @@
   raw.split(" ").filter(w => w.len() > 0).len()
 }
 
-// --- Reusable layout primitives ---
+// --- Reusable slide layout primitives ---
 
 #let pse-two-col(
   left-fr: 1fr,
@@ -97,7 +90,7 @@
   },
 )
 
-// G21 recurring step checklist for multi-step process talks
+// Recurring step checklist paired with a highlighted PFD in multi-step design talks.
 #let pse-step-list(steps, active: 0) = block(
   width: 100%,
   fill: pse-surface,
@@ -136,21 +129,25 @@
 
 // --- Slide builders ---
 
+// Clean bookend cover: title and author by default (optional subtitle/affiliation/date stay omitted unless passed).
 #let pse-title-slide(
   title: auto,
+  author: auto,
   subtitle: none,
-  author: none,
   affiliation: none,
   date: none,
   config: (:),
 ) = touying-slide-wrapper(self => {
   let resolved-title = if title == auto { self.info.title } else { title }
-  let resolved-subtitle = if subtitle == none { self.info.subtitle } else { subtitle }
-  let resolved-author = if author == none { self.info.author } else { author }
-  let resolved-affiliation = if affiliation == none { self.info.institution } else { affiliation }
-  let resolved-date = if date == none { self.info.date } else { date }
+  let resolved-author = if author == auto { self.info.author } else { author }
   let title-str = content-to-text(resolved-title).replace(regex("\\s+"), " ").trim()
-  let words = count-words(resolved-title) + count-words(resolved-subtitle) + count-words(resolved-author)
+  let words = (
+    count-words(resolved-title)
+      + count-words(resolved-author)
+      + count-words(subtitle)
+      + count-words(affiliation)
+      + count-words(date)
+  )
 
   let slide-self = utils.merge-dicts(
     self,
@@ -177,29 +174,28 @@
       )) <pse-slide-meta>
     ]
 
-    // Clean top dark-slate band mirroring Moloch cover proportion
     place(top + left, dx: -48pt, dy: -40pt, rect(width: 100% + 96pt, height: 12pt, fill: pse-slate))
     place(top + left, dx: -48pt, dy: -28pt, rect(width: 100% + 96pt, height: 3pt, fill: pse-blue))
 
     align(horizon + left, block(width: 100%, {
       text(size: 30pt, weight: "bold", fill: pse-slate)[#resolved-title]
-      if resolved-subtitle != none {
+      if subtitle != none {
         v(10pt)
-        text(size: 18pt, fill: pse-blue)[#resolved-subtitle]
+        text(size: 18pt, fill: pse-blue)[#subtitle]
       }
       v(18pt)
       line(length: 100%, stroke: 1.5pt + pse-blue)
       v(16pt)
       if resolved-author != none {
-        text(size: 15.5pt, weight: "bold", fill: pse-ink)[#resolved-author]
-        v(4pt)
+        text(size: 16pt, weight: "bold", fill: pse-ink)[#resolved-author]
       }
-      if resolved-affiliation != none {
-        text(size: 13.5pt, fill: pse-muted)[#resolved-affiliation]
-        v(4pt)
+      if affiliation != none {
+        v(5pt)
+        text(size: 13.5pt, fill: pse-muted)[#affiliation]
       }
-      if resolved-date != none {
-        text(size: 12.5pt, fill: pse-muted)[#resolved-date]
+      if date != none {
+        v(4pt)
+        text(size: 12.5pt, fill: pse-muted)[#date]
       }
     }))
   }
@@ -270,12 +266,24 @@
   title: "",
   takeaway: none,
   section: none,
+  kind: "content",
+  results: false,
   has-visual: false,
-  word-budget: 80,
+  word-budget: auto,
   word-count-override: none,
   config: (:),
   body,
 ) = touying-slide-wrapper(self => {
+  let resolved-kind = if results { "results" } else { kind }
+  assert(
+    resolved-kind in ("content", "results"),
+    message: "pse-slide kind must be \"content\" or \"results\", got " + repr(resolved-kind),
+  )
+  let resolved-budget = if word-budget == auto {
+    if resolved-kind == "results" { 60 } else { 80 }
+  } else {
+    word-budget
+  }
   let title-str = content-to-text(title).replace(regex("\\s+"), " ").trim()
   let sec-str = if section != none { content-to-text(section).replace(regex("\\s+"), " ").trim() } else { "" }
   let computed-words = if word-count-override != none {
@@ -294,9 +302,11 @@
       inset: (x: 34pt, y: 4pt),
       layout(avail => context {
         let sec-content = if section != none {
+          set par(leading: 0.25em)
           text(size: 11pt, fill: rgb("#C6D4DB"))[#section]
         }
-        let sec-w = if sec-content != none { measure(sec-content).width + 12pt } else { 0pt }
+        let sec-sz = if sec-content != none { measure(sec-content) } else { (width: 0pt, height: 0pt) }
+        let sec-w = if sec-content != none { sec-sz.width + 12pt } else { 0pt }
         let title-avail-w = avail.width - sec-w
         let title-content = {
           set par(leading: 0.25em)
@@ -304,16 +314,20 @@
         }
         assert(
           title-avail-w > 0pt,
-          message: "Slide header overflow on \"" + title-str + "\": section label leaves no width for title.",
+          message: "Slide header overflow on \"" + title-str + "\": section label width "
+            + str(calc.round(sec-w.pt(), digits: 1)) + "pt exceeds available header width "
+            + str(calc.round(avail.width.pt(), digits: 1)) + "pt by "
+            + str(calc.round((sec-w - avail.width).pt(), digits: 1)) + "pt. Shorten the section label.",
         )
         let title-sz = measure(width: title-avail-w, title-content)
-        let overflow = title-sz.height - avail.height
+        let header-h = calc.max(title-sz.height, sec-sz.height)
+        let overflow = header-h - avail.height
         assert(
-          title-sz.height <= avail.height,
+          header-h <= avail.height,
           message: "Slide header overflow on \"" + title-str + "\": header height "
-            + str(calc.round(title-sz.height.pt(), digits: 1)) + "pt exceeds available "
+            + str(calc.round(header-h.pt(), digits: 1)) + "pt exceeds available "
             + str(calc.round(avail.height.pt(), digits: 1)) + "pt by "
-            + str(calc.round(overflow.pt(), digits: 1)) + "pt. Shorten the slide title to <= 2 lines.",
+            + str(calc.round(overflow.pt(), digits: 1)) + "pt. Shorten the slide title or section label.",
         )
         block(
           width: 100%,
@@ -374,18 +388,18 @@
     body
   }
 
-  // Compile-time vertical overflow guard: aborts build immediately with slide title + pt overflow.
+  // Compile-time vertical overflow guard on takeaway + body.
   let guarded-body = {
     context [
       #metadata((
         slide: here().page(),
-        kind: "content",
+        kind: resolved-kind,
         title: title-str,
         section: sec-str,
         words: computed-words,
         has_visual: has-visual,
-        word_budget: word-budget,
-        within_budget: computed-words <= word-budget,
+        word_budget: resolved-budget,
+        within_budget: computed-words <= resolved-budget,
       )) <pse-slide-meta>
     ]
 
@@ -394,10 +408,10 @@
       let overflow = sz.height - avail.height
       assert(
         sz.height <= avail.height,
-        message: "Slide overflow on \"" + title-str + "\": content height "
+        message: "Slide body overflow on \"" + title-str + "\": content height "
           + str(calc.round(sz.height.pt(), digits: 1)) + "pt exceeds available "
           + str(calc.round(avail.height.pt(), digits: 1)) + "pt by "
-          + str(calc.round(overflow.pt(), digits: 1)) + "pt. Cut text, shorten labels, or split the slide (G7).",
+          + str(calc.round(overflow.pt(), digits: 1)) + "pt. Cut text, shorten labels, or split the slide.",
       )
       inner
     })
@@ -418,13 +432,14 @@
   body,
 ) = {
   set text(
-    font: "Latin Modern Sans",
+    font: pse-font-sans,
     size: 15pt,
     fill: pse-ink,
     lang: "en",
+    ligatures: false,
   )
-  show math.equation: set text(font: "Latin Modern Math")
-  show raw: set text(font: "Latin Modern Mono", size: 0.9em)
+  show math.equation: set text(font: pse-font-math)
+  show raw: set text(font: pse-font-mono, size: 0.9em)
   set par(leading: 0.56em, justify: false)
   set list(
     marker: text(fill: pse-blue, weight: "bold")[▪],

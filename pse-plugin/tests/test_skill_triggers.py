@@ -149,7 +149,7 @@ def evaluate_trigger_routing() -> dict[str, object]:
 class SkillTriggerAndBudgetTests(unittest.TestCase):
     def test_every_skill_respects_byte_budget_and_description_cap(self) -> None:
         corpus = load_skill_corpus()
-        self.assertEqual(20, len(corpus))
+        self.assertEqual(21, len(corpus))
         for name, meta in sorted(corpus.items()):
             with self.subTest(skill=name):
                 self.assertLessEqual(

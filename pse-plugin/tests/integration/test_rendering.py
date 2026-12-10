@@ -866,6 +866,187 @@ Body text.
             finally:
                 plt.close(fig)
 
+    def test_touying_deck_poster_overflow_guards_and_flat_writing_install(self):
+        if not shutil.which("typst") and not (Path.home() / ".local/bin/typst-0.15.1").is_file():
+            self.skipTest("typst >= 0.15 is unavailable")
+        for tool in ("kpsewhich", "pdffonts", "pdfinfo"):
+            if not shutil.which(tool):
+                self.skipTest(f"{tool} is unavailable")
+        for font in ("lmroman10-regular.otf", "lmsans10-regular.otf", "lmmono10-regular.otf", "latinmodern-math.otf"):
+            if subprocess.run(["kpsewhich", font], capture_output=True).returncode:
+                self.skipTest(f"{font} is unavailable")
+
+        touying_src = ROOT / "plugin/assets/visualize/project/touying"
+        build_deck = touying_src / "build_deck.py"
+
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+
+            # 1. Public build path: 5-slide 16:9 worked-deck.typ with matching telemetry and 0 Type 3 fonts.
+            deck_out = tmp / "deck-out"
+            deck_run = subprocess.run(
+                [sys.executable, str(build_deck), str(touying_src / "worked-deck.typ"), "--out-dir", str(deck_out)],
+                cwd=ROOT.parent, capture_output=True, text=True,
+            )
+            if "failed to download package" in deck_run.stderr:
+                self.skipTest(f"Touying/Fletcher/Lilaq packages are not cached: {deck_run.stderr}")
+            self.assertEqual(0, deck_run.returncode, deck_run.stdout + deck_run.stderr)
+
+            deck_pdf = deck_out / "worked-deck.pdf"
+            self.assertTrue(deck_pdf.is_file())
+            self.assertTrue((deck_out / "worked-deck.deps.json").is_file())
+            self.assertTrue((deck_out / "worked-deck.compile.log").is_file())
+            info = subprocess.check_output(["pdfinfo", str(deck_pdf)], text=True)
+            self.assertRegex(info, r"Pages:\s+5\b")
+            width, height = re.search(r"Page size:\s+([\d.]+) x ([\d.]+)", info).groups()
+            self.assertAlmostEqual(16 / 9, float(width) / float(height), places=3)
+
+            telemetry = json.loads((deck_out / "worked-deck.telemetry.json").read_text(encoding="utf-8"))
+            self.assertEqual(5, len(telemetry))
+            self.assertEqual([1, 2, 3, 4, 5], [entry["slide"] for entry in telemetry])
+            self.assertEqual("title", telemetry[0]["kind"])
+            self.assertEqual("results", telemetry[4]["kind"])
+            self.assertEqual(60, telemetry[4]["word_budget"])
+            self.assertTrue(all(entry["within_budget"] for entry in telemetry))
+            self.assertTrue(telemetry[4]["has_visual"])
+
+            fonts_out = subprocess.check_output(["pdffonts", str(deck_pdf)], text=True)
+            self.assertNotIn("Type 3", fonts_out)
+            self.assertRegex(fonts_out, r"LMSans|LMRoman|LatinModernMath")
+
+            # 2. Public build path: 1-page 48x36 in poster-template.typ.
+            poster_out = tmp / "poster-out"
+            poster_run = subprocess.run(
+                [sys.executable, str(build_deck), "--poster", str(touying_src / "poster-template.typ"), "--out-dir", str(poster_out)],
+                cwd=ROOT.parent, capture_output=True, text=True,
+            )
+            self.assertEqual(0, poster_run.returncode, poster_run.stdout + poster_run.stderr)
+            poster_pdf = poster_out / "poster-template.pdf"
+            poster_info = subprocess.check_output(["pdfinfo", str(poster_pdf)], text=True)
+            self.assertRegex(poster_info, r"Pages:\s+1\b")
+            pw, ph = re.search(r"Page size:\s+([\d.]+) x ([\d.]+)", poster_info).groups()
+            self.assertAlmostEqual(48.0 * 72.0, float(pw), places=1)
+            self.assertAlmostEqual(36.0 * 72.0, float(ph), places=1)
+            self.assertNotIn("Type 3", subprocess.check_output(["pdffonts", str(poster_pdf)], text=True))
+
+            # 3. Deliberate compile-time overflow guards: header, body, divider, and poster slot.
+            probes_dir = tmp / "probes"
+            probes_dir.mkdir()
+            shutil.copytree(touying_src, probes_dir / "touying")
+            shutil.copytree(
+                ROOT / "plugin/assets/visualize/process-symbols",
+                probes_dir / "vendor/process-symbols",
+                ignore=shutil.ignore_patterns("*.pdf", "*.png"),
+            )
+            visuals_file = probes_dir / "touying/worked-visuals.typ"
+            visuals_file.write_text(
+                visuals_file.read_text(encoding="utf-8").replace(
+                    '"../../process-symbols/lib.typ"', '"/vendor/process-symbols/lib.typ"'
+                ),
+                encoding="utf-8",
+            )
+            # Verify the documented Flowsheet vendor/process-symbols copy layout builds cleanly.
+            copy_out = probes_dir / "copy-out"
+            copy_run = subprocess.run(
+                [
+                    sys.executable,
+                    str(probes_dir / "touying/build_deck.py"),
+                    str(probes_dir / "touying/worked-deck.typ"),
+                    "--root",
+                    str(probes_dir),
+                    "--out-dir",
+                    str(copy_out),
+                ],
+                cwd=probes_dir, capture_output=True, text=True,
+            )
+            self.assertEqual(0, copy_run.returncode, copy_run.stdout + copy_run.stderr)
+
+            overflow_cases = (
+                (
+                    "header_overflow.typ",
+                    '#import "pse-deck.typ": *\n'
+                    '#show: pse-deck.with(title: [Probe], short-title: [Probe])\n'
+                    '#pse-slide(\n'
+                    '  title: "An intentionally excessive multi-line slide header title that wraps past two lines inside the fixed dark slate banner and keeps wrapping onto a third line to force overflow",\n'
+                    '  section: "Probe",\n'
+                    ')[Body]\n',
+                    False,
+                    "Slide header overflow on",
+                ),
+                (
+                    "body_overflow.typ",
+                    '#import "pse-deck.typ": *\n'
+                    '#show: pse-deck.with(title: [Probe], short-title: [Probe])\n'
+                    '#pse-slide(title: "Body overflow probe")[\n'
+                    + ("- Overflowing bullet item pushing slide content well past the footer margin on a standard 16:9 slide.\n" * 24)
+                    + "]\n",
+                    False,
+                    "Slide body overflow on",
+                ),
+                (
+                    "divider_overflow.typ",
+                    '#import "pse-deck.typ": *\n'
+                    '#show: pse-deck.with(title: [Probe], short-title: [Probe])\n'
+                    '#pse-section("Oversized section divider", subtitle: ['
+                    + ("Overflowing subtitle text pushing past one slide page and forcing a compile-time height error. " * 45)
+                    + "])\n",
+                    False,
+                    "Section divider overflow on",
+                ),
+                (
+                    "poster_slot_overflow.typ",
+                    '#import "poster-template.typ": pse-poster-slot\n'
+                    '#set page(width: 48in, height: 36in, margin: 1in)\n'
+                    '#set text(font: "Latin Modern Sans", size: 28pt)\n'
+                    '#pse-poster-slot("Summary slot", 2.0in, ['
+                    + ("Overflowing poster slot paragraph exceeding two inches. " * 40)
+                    + "])\n",
+                    True,
+                    'Poster slot overflow in "Summary slot"',
+                ),
+            )
+            for filename, source_text, is_poster, expected in overflow_cases:
+                with self.subTest(probe=filename):
+                    probe_path = probes_dir / "touying" / filename
+                    probe_path.write_text(source_text, encoding="utf-8")
+                    cmd = [
+                        sys.executable,
+                        str(probes_dir / "touying/build_deck.py"),
+                        *(("--poster",) if is_poster else ()),
+                        str(probe_path),
+                        "--root",
+                        str(probes_dir),
+                        "--out-dir",
+                        str(probes_dir / "probe-out"),
+                    ]
+                    res = subprocess.run(cmd, cwd=probes_dir, capture_output=True, text=True)
+                    self.assertNotEqual(0, res.returncode, f"{filename} compiled unexpectedly")
+                    self.assertIn(expected, res.stderr)
+                    self.assertIn("pt", res.stderr)
+
+            # 4. Flat writing-only install builds the starter directly with its own assets.
+            flat_target = tmp / "flat-writing"
+            install_res = subprocess.run(
+                [sys.executable, str(ROOT.parent / "install.py"), "--layout", "flat", "--packs", "writing", "--target", str(flat_target)],
+                cwd=ROOT.parent, capture_output=True, text=True,
+            )
+            self.assertEqual(0, install_res.returncode, install_res.stdout + install_res.stderr)
+            shared = flat_target / "pse-shared"
+            self.assertTrue((shared / "assets/visualize/process-symbols/lib.typ").is_file())
+            flat_out = tmp / "flat-out"
+            flat_build = subprocess.run(
+                [
+                    sys.executable,
+                    str(shared / "assets/visualize/project/touying/build_deck.py"),
+                    str(shared / "assets/visualize/project/touying/worked-deck.typ"),
+                    "--out-dir",
+                    str(flat_out),
+                ],
+                cwd=flat_target, capture_output=True, text=True,
+            )
+            self.assertEqual(0, flat_build.returncode, flat_build.stdout + flat_build.stderr)
+            self.assertTrue((flat_out / "worked-deck.pdf").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

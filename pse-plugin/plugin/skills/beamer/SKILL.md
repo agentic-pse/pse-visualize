@@ -12,7 +12,7 @@ metadata:
 
 # Beamer presentation tool
 
-For PowerPoint decks (`.pptx` or `.potx`), read [slide-decks](../../references/visualize/slide-decks.md) first. It takes precedence over generic presentation advice; reading, editing, and validating the file use whatever `.pptx` tooling the host has, and PSE requires none.
+For PowerPoint decks (`.pptx` or `.potx`), read [slide-decks](../../references/visualize/slide-decks.md) first. It takes precedence over generic presentation advice; reading, editing, and validating the file use whatever `.pptx` tooling the host has, and PSE requires none. Route native Typst (`.typ`) slide decks and Typst conference posters to `pse:touying`.
 
 Read first on entry: the preamble and [Tier 1](../../references/visualize/slide-decks.md#tier-1--core-visual-and-scannability-laws) of [slide-decks](../../references/visualize/slide-decks.md), plus [Working draft](../../references/visualize/rendering-guide.md#working-draft) of [rendering-guide](../../references/visualize/rendering-guide.md).
 
