@@ -168,10 +168,11 @@ class TouyingBuildDeckUnitTests(unittest.TestCase):
             doc.xref_set_key(page.xref, "Contents", f"{stream} 0 R")
             doc.save(pdf)
             doc.close()
-            findings, tool_error, mode, script_fonts = self.mod.find_missing_glyphs(pdf)
+            findings, tool_error, mode, script_fonts, extracted_counts = self.mod.find_missing_glyphs(pdf)
             self.assertIsNone(tool_error)
             self.assertEqual("pymupdf", mode)
             self.assertIsNone(script_fonts)  # a .notdef hides which character it dropped
+            self.assertIsNone(extracted_counts)
             self.assertEqual([2], [f["page"] for f in findings])
             self.assertIn("Bulk CO\ufffd", findings[0]["context"])
 
@@ -273,6 +274,14 @@ class TouyingBuildDeckUnitTests(unittest.TestCase):
             self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
             self.assertEqual("pymupdf", report["glyph_check_mode"])
             self.assertEqual([], report["findings"]["raw_unicode_scripts"])
+            # Same mixed-font PDF must also pass under pdftotext fallback because CO₂ extracts intact.
+            if shutil.which("pdftotext"):
+                proc_fb, report_fb = self._build(
+                    Path(tmp), "mixed-fb", body, "--font-path", str(Path(dejavu).parent), hide_pymupdf=True,
+                )
+                self.assertEqual(0, proc_fb.returncode, proc_fb.stdout + proc_fb.stderr)
+                self.assertEqual("pdftotext-fallback", report_fb["glyph_check_mode"])
+                self.assertEqual([], report_fb["findings"]["missing_glyphs"])
             # Negative control: the same characters set in Latin Modern Sans keep the lint (³) and fail (₂).
             proc_lm, report_lm = self._build(Path(tmp), "lm", "CO₂ and Nm³\n")
             self.assertEqual(1, proc_lm.returncode)

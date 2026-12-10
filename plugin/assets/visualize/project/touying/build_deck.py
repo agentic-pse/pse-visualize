@@ -346,18 +346,20 @@ LM_SANS_MISSING_SCRIPTS = frozenset("⁰⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄�
 
 def find_missing_glyphs(
     pdf_path: Path,
-) -> tuple[list[dict[str, Any]], str | None, str | None, dict[str, set[str]] | None]:
+) -> tuple[list[dict[str, Any]], str | None, str | None, dict[str, set[str]] | None, dict[str, int] | None]:
     """Find .notdef / NUL / U+FFFD glyphs in compiled PDF text.
 
-    Returns (findings, tool error, glyph check mode, script fonts). PyMuPDF sees glyph id 0 (.notdef) directly
-    and maps each rendered raw sub/superscript to its font names; script fonts is None when that cannot be
-    known (any .notdef hides its character, and the `pdftotext` fallback drops .notdef glyphs entirely).
+    Returns (findings, tool error, glyph check mode, script fonts, extracted script counts). PyMuPDF sees
+    glyph id 0 (.notdef) directly and maps each rendered raw sub/superscript to its font names; script fonts
+    is None when that cannot be known (any .notdef hides its character, and the `pdftotext` fallback drops
+    .notdef glyphs while still extracting characters rendered cleanly in another font).
     """
     try:
         import pymupdf
     except ImportError:
         pymupdf = None
     script_fonts: dict[str, set[str]] | None = None
+    extracted_counts: dict[str, int] | None = None
     if pymupdf is not None:
         mode = "pymupdf"
         script_fonts = {}
@@ -378,20 +380,25 @@ def find_missing_glyphs(
         mode = "pdftotext-fallback"
         pdftotext = shutil.which("pdftotext")
         if not pdftotext:
-            return [], "missing-glyph check needs PyMuPDF or 'pdftotext'; neither is available", None, None
+            return [], "missing-glyph check needs PyMuPDF or 'pdftotext'; neither is available", None, None, None
         proc = subprocess.run(
             [pdftotext, "-enc", "UTF-8", str(pdf_path), "-"],
             capture_output=True, text=True, errors="replace", check=False,
         )
         if proc.returncode != 0:
-            return [], f"pdftotext failed ({(proc.stderr or proc.stdout).strip()})", mode, None
+            return [], f"pdftotext failed ({(proc.stderr or proc.stdout).strip()})", mode, None, None
         pages_text = proc.stdout.split("\f")
+        extracted_counts = {}
+        for text in pages_text:
+            for match in RAW_SCRIPT_CHARS.finditer(text):
+                ch = match.group(0)
+                extracted_counts[ch] = extracted_counts.get(ch, 0) + 1
     findings: list[dict[str, Any]] = []
     for page_no, text in enumerate(pages_text, start=1):
         for match in re.finditer("[\x00\ufffd]", text):
             context = text[max(0, match.start() - 24) : match.end() + 24].replace("\x00", "\ufffd")
             findings.append({"page": page_no, "context": " ".join(context.split())})
-    return findings, None, mode, script_fonts
+    return findings, None, mode, script_fonts, extracted_counts
 
 
 def _code_outside_comments(text: str) -> str:
@@ -732,7 +739,7 @@ def main(argv: list[str] | None = None) -> int:
 
     pages = pdf_page_count(pdf_path)
     font_errors, font_rows = check_pdffonts(pdf_path)
-    missing_glyphs, glyph_tool_error, glyph_mode, script_fonts = find_missing_glyphs(pdf_path)
+    missing_glyphs, glyph_tool_error, glyph_mode, script_fonts, extracted_counts = find_missing_glyphs(pdf_path)
     raw_scripts: list[dict[str, Any]] = []
     if any("LMSans" in row for row in font_rows):
         raw_scripts = find_raw_unicode_scripts(local_typst_sources(deps_path, source, project_root))
@@ -743,12 +750,21 @@ def main(argv: list[str] | None = None) -> int:
                 if f["char"] not in script_fonts or any("LMSans" in name for name in script_fonts[f["char"]])
             ]
         if glyph_mode == "pdftotext-fallback":
-            # pdftotext drops .notdef glyphs, so infer them from authored characters Latin Modern Sans lacks.
-            missing_glyphs.extend(
-                {"source": f"{f['file']}:{f['line']}:{f['column']}", "context": f"raw {f['char']!r}"}
-                for f in raw_scripts
-                if f["char"] in LM_SANS_MISSING_SCRIPTS
-            )
+            # pdftotext drops .notdef glyphs but keeps characters rendered cleanly in another font (e.g. DejaVu Sans).
+            counts = extracted_counts or {}
+            source_counts: dict[str, int] = {}
+            for f in raw_scripts:
+                source_counts[f["char"]] = source_counts.get(f["char"], 0) + 1
+            for f in raw_scripts:
+                ch = f["char"]
+                if ch in LM_SANS_MISSING_SCRIPTS and counts.get(ch, 0) < source_counts[ch]:
+                    missing_glyphs.append(
+                        {"source": f"{f['file']}:{f['line']}:{f['column']}", "context": f"raw {ch!r}"}
+                    )
+            raw_scripts = [
+                f for f in raw_scripts
+                if not (f["char"] in LM_SANS_MISSING_SCRIPTS and counts.get(f["char"], 0) >= source_counts[f["char"]])
+            ]
 
     telemetry_data: list[dict[str, Any]] | None = None
     telemetry_errors: list[str] = []

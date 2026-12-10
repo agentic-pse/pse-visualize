@@ -1423,6 +1423,43 @@ class VisualQaScriptDropScopeTests(unittest.TestCase):
                     issues = json.loads((out / "report.json").read_text())["issues"]
                     self.assertIn("tiny note", [i.get("text") for i in issues if i["code"] == "small_text"], issues)
 
+    def test_compiled_typst_pse_slide_subscript_clears_small_text(self) -> None:
+        typst = shutil.which("typst")
+        if not typst:
+            self.skipTest("typst is unavailable")
+        touying_dir = ROOT / "plugin" / "assets" / "visualize" / "project" / "touying"
+        if not (touying_dir / "pse-deck.typ").is_file():
+            self.skipTest("pse-deck.typ is unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for asset in ("pse-deck.typ", "visual-presets.typ"):
+                shutil.copy2(touying_dir / asset, root / asset)
+            (root / "slide.typ").write_text(
+                '#import "pse-deck.typ": *\n'
+                '#show: pse-deck.with(title: "Test")\n'
+                '#pse-slide(title: "Tower performance", takeaway: "Subscripts stay attached.")[\n'
+                '  Measured CO#sub[2] removal across the tower.\n'
+                ']\n',
+                encoding="utf-8",
+            )
+            font_args: list[str] = []
+            for d in ("/usr/share/texmf/fonts/opentype/public/lm", "/usr/share/fonts/opentype/lm"):
+                if Path(d).is_dir():
+                    font_args.extend(["--font-path", d])
+            compile_proc = subprocess.run(
+                [typst, "compile", "--root", str(root), *font_args, str(root / "slide.typ"), str(root / "slide.pdf")],
+                capture_output=True, text=True, check=False,
+            )
+            if compile_proc.returncode != 0 and ("package not found" in compile_proc.stderr or "network" in compile_proc.stderr.lower()):
+                self.skipTest(f"touying package cache unavailable: {compile_proc.stderr.strip()[:200]}")
+            self.assertEqual(0, compile_proc.returncode, compile_proc.stderr)
+            out = root / "qa"
+            result = run_qa_cli(str(root / "slide.pdf"), "--profile", "touying", "--output-dir", str(out), "--dpi", "72")
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            issues = json.loads((out / "report.json").read_text())["issues"]
+            small = [i for i in issues if i["code"] == "small_text"]
+            self.assertEqual([], small, issues)
+
 
 def build_ligature_pdf(path: Path, content: bytes) -> None:
     """Write a PDF whose /fi and /fl glyphs map to two Unicode chars via ToUnicode, as LuaLaTeX emits them."""

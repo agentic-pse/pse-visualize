@@ -1242,9 +1242,10 @@ def detect_attached_scripts(spans: list[dict], profile_name: str = "article") ->
                 continue
 
             # If they intersect, the intersection must stay within the attachment edge.
+            # Ignore sub-0.05 pt touches from PDF coordinate rounding (e.g., flush Typst #sub[]).
             ov_d = max(0.0, min(s_d1, b_d1) - max(s_d0, b_d0))
             ov_x, ov_y = intersection(script, base)
-            if ov_x > 0.0 and ov_y > 0.0:
+            if ov_x > 0.05 and ov_y > 0.05:
                 if ov_d > max(0.35 * base["size"], 2.5) or ov_d > 0.45 * s_len:
                     continue
                 if ov_y > 0.55 * s_h and abs(s_uy) < 0.2:
