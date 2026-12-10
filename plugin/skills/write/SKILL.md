@@ -78,7 +78,7 @@ When the project records a `bibliography export:` line, run its
 stale or unchecked snapshot. Then verify BibTeX entries before submission with
 `python3 <plugin>/scripts/sources/verify_citations.py <references.bib>`.
 For any durable edit, run
-`python3 <plugin>/scripts/workflow/check_prose.py --root <project> <sources>`
+`python3 <plugin>/kit/check_prose.py --root <project> <sources>`
 and handle its advisories as the [source scan procedure](../../references/workflow/manuscript-review.md#reader-facing-identifiers) says.
 
 After applying a story-tightness, supplement-pruning, or subtraction plan, hand the diff to an

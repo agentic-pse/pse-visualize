@@ -19,8 +19,8 @@ the applicable [standing editorial decisions](../../references/workflow/manuscri
 and the passage under review.
 For broader inspections, including drafts, rewrites, and structural reviews, read [operating-model](../../references/workflow/operating-model.md),
 [scientific-writing](../../references/workflow/scientific-writing.md) in full,
-[manuscript-review](../../references/workflow/manuscript-review.md), and [BANNED](../../BANNED.md).
-Consult [BANNED](../../BANNED.md) for an explicit banned-language inspection.
+[manuscript-review](../../references/workflow/manuscript-review.md), and [BANNED](../../kit/BANNED.md).
+Consult [BANNED](../../kit/BANNED.md) for an explicit banned-language inspection.
 
 Prose owns writing quality, [prose inspection](../../references/workflow/manuscript-review.md#prose-inspection)
 (including [reader-facing identifiers](../../references/workflow/manuscript-review.md#reader-facing-identifiers)),
@@ -46,7 +46,7 @@ when asked to shorten or prune its supplement. Return the plan with its required
 
 For an explicit final manuscript check, follow the
 [final manuscript checkpoint](../../references/workflow/manuscript-checkpoint.md#final-manuscript-checkpoint).
-For file-backed drafts, run `python3 <plugin>/scripts/workflow/check_prose.py --claims` as a content-before-polish pre-pass to flag unanchored prose paragraphs alongside [prose inspection](../../references/workflow/manuscript-review.md#prose-inspection), and run `python3 <plugin>/scripts/sources/verify_citations.py` when checking `.bib` citation metadata against Crossref, DataCite, OpenAlex, and arXiv ([bibliography snapshot](../../references/sources/bibliography.md)).
+For file-backed drafts, run `python3 <plugin>/kit/check_prose.py --claims` as a content-before-polish pre-pass to flag unanchored prose paragraphs alongside [prose inspection](../../references/workflow/manuscript-review.md#prose-inspection), and run `python3 <plugin>/scripts/sources/verify_citations.py` when checking `.bib` citation metadata against Crossref, DataCite, OpenAlex, and arXiv ([bibliography snapshot](../../references/sources/bibliography.md)).
 For slide decks, inspect writing clarity, editorial compliance, and slide-level structure read-only against
 [slide-decks](../../references/visualize/slide-decks.md) and the project's deck decisions.
 For a requested writing retrospective, read [retrospective](../../references/workflow/retrospective.md).

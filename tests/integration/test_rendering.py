@@ -886,7 +886,7 @@ Body text.
             deck_out = tmp / "deck-out"
             deck_run = subprocess.run(
                 [sys.executable, str(build_deck), str(touying_src / "worked-deck.typ"), "--out-dir", str(deck_out)],
-                cwd=ROOT.parent, capture_output=True, text=True,
+                cwd=ROOT, capture_output=True, text=True,
             )
             if "failed to download package" in deck_run.stderr:
                 self.skipTest(f"Touying/Fletcher/Lilaq packages are not cached: {deck_run.stderr}")
@@ -918,7 +918,7 @@ Body text.
             poster_out = tmp / "poster-out"
             poster_run = subprocess.run(
                 [sys.executable, str(build_deck), "--poster", str(touying_src / "poster-template.typ"), "--out-dir", str(poster_out)],
-                cwd=ROOT.parent, capture_output=True, text=True,
+                cwd=ROOT, capture_output=True, text=True,
             )
             self.assertEqual(0, poster_run.returncode, poster_run.stdout + poster_run.stderr)
             poster_pdf = poster_out / "poster-template.pdf"
@@ -1114,8 +1114,8 @@ Body text.
             # 4. Flat writing-only install builds the starter directly with its own assets.
             flat_target = tmp / "flat-writing"
             install_res = subprocess.run(
-                [sys.executable, str(ROOT.parent / "install.py"), "--layout", "flat", "--packs", "writing", "--target", str(flat_target)],
-                cwd=ROOT.parent, capture_output=True, text=True,
+                [sys.executable, str(ROOT / "install.py"), "--layout", "flat", "--packs", "writing", "--target", str(flat_target)],
+                cwd=ROOT, capture_output=True, text=True,
             )
             self.assertEqual(0, install_res.returncode, install_res.stdout + install_res.stderr)
             shared = flat_target / "pse-shared"

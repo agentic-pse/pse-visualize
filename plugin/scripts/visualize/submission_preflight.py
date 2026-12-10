@@ -13,16 +13,19 @@ import shutil
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflow"))
-from pse_hook_common import context_root, find_records_dir, nearest_context
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "kit"))
+from pse_contract import (  # noqa: E402
+    BIB_EXPORT_DECLARATION,
+    bibliography_is_current,
+    context_root,
+    find_records_dir,
+    nearest_context,
+)
 
 
 DEFAULT_MAX_MB = 10.0
 
 SYNC_BIBLIOGRAPHY = Path(__file__).resolve().parents[1] / "sources/sync_bibliography.py"
-BIB_EXPORT_DECLARATION = re.compile(
-    r"(?im)^[ \t]*(?:[-*][ \t]+)?`?bibliography[ \t]+export[ \t]*:[ \t]*([^\r\n]*?)[ \t]*$"
-)
 
 BIB_CMD_RE = re.compile(r"\\(?:bibliography|addbibresource|printbibliography)\b")
 INCLUDE_CMD_RE = re.compile(
@@ -533,27 +536,24 @@ def _bibliography_findings(root_dir: Path, bib_source: Path | None) -> list[Pref
         targets.append((bundle_bib, "references.bib"))
 
     findings: list[PreflightFinding] = []
+    sync_script = str(SYNC_BIBLIOGRAPHY) if SYNC_BIBLIOGRAPHY.is_file() else "scripts/sources/sync_bibliography.py"
     for destination, rel_path in targets:
-        result = subprocess.run(
-            [sys.executable, str(SYNC_BIBLIOGRAPHY), str(source), str(destination), "--check"],
-            capture_output=True, text=True, check=False,
-        )
-        if result.returncode == 0:
-            continue
-        if result.returncode == 1 and result.stdout.startswith("Bibliography differs"):
-            command = shlex.join(["python3", str(SYNC_BIBLIOGRAPHY), str(source), str(destination)])
-            findings.append(PreflightFinding(
-                severity="error", code="bibliography_stale", path=rel_path, line=None,
-                message=(f"snapshot is missing or differs from the Better BibTeX export {source}; "
-                         f"refresh through the approved pse:zotero route: {command}"),
-            ))
-        else:
-            reason = (result.stderr.strip().splitlines() or ["no diagnostic"])[-1]
+        try:
+            current = bibliography_is_current(source, destination)
+        except (OSError, ValueError) as exc:
             findings.append(PreflightFinding(
                 severity="warning", code="bibliography_export_unusable", path=rel_path, line=None,
-                message=f"freshness not checked: {reason}",
+                message=f"freshness not checked: {exc}",
             ))
             break
+        if current:
+            continue
+        command = shlex.join(["python3", sync_script, str(source), str(destination)])
+        findings.append(PreflightFinding(
+            severity="error", code="bibliography_stale", path=rel_path, line=None,
+            message=(f"snapshot is missing or differs from the Better BibTeX export {source}; "
+                     f"refresh through the approved pse:zotero route: {command}"),
+        ))
     return findings
 
 
