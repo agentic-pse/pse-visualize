@@ -17,11 +17,17 @@ Read first: [rendering-guide](../../references/visualize/rendering-guide.md), [l
 Inherit core numerical, project, and language
 decisions. Activate [latex-layout-and-qa](../../references/visualize/latex-layout-and-qa.md) for package or engine defaults, placement, and collision review.
 
-Use TikZ for paths, nodes, arrows, shapes, labels, and geometric relations;
-use PGFPlots for table-driven quantitative plots. Put source under the
-project's established figure owner, keep geometry explicit, load only used
-libraries, and preserve units and claim boundaries. Externalization is allowed
-only through the controlled LaTeX route.
+Check [backend selection](../../references/visualize/latex-figures.md#choose-the-backend)
+before writing TikZ when a process flowsheet, auto-laid-out architecture diagram,
+molecular drawing, or dense plot fits another tool better. Use TikZ, `tcolorbox`,
+`forest`, and `circuitikz` for paths, nodes, callouts, trees, equivalent circuits,
+and geometric relations; use PGFPlots (`axis`, `groupplot`, `ternaryaxis`) for
+table-driven quantitative plots, starting from the
+[copyable TeX recipes](../../references/visualize/latex-figures.md#copyable-tex-recipes).
+Put source under the project's established figure owner, keep geometry explicit,
+load only used packages and libraries before `figure-styles.tex`, and preserve
+units and claim boundaries. Externalization is allowed only through the
+controlled LaTeX route.
 
 Compile and inspect each selected project format. Return source, output,
 provenance, and limitations to the owning core PSE workflow stage.

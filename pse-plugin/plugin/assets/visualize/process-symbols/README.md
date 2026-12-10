@@ -1,9 +1,11 @@
 # Process symbols
 
 Shared Typst and CeTZ symbols for paper flowsheets and unit-model diagrams.
-The [gallery PDF](gallery.pdf) labels every anchor. The examples show
-[lithium extraction routes](examples/lithium-routes.pdf) and a
-[packed absorber and extraction cascade](examples/absorber-cascade.pdf).
+The [gallery PDF](gallery.pdf) labels every anchor, equipment state, and cutaway
+internal. The examples show
+[lithium extraction routes](examples/lithium-routes.pdf), a
+[packed absorber cutaway and extraction cascade](examples/absorber-cascade.pdf),
+and a [highlighted water-treatment train with an H&MB table](examples/highlighted-hmb.pdf).
 
 ## Use in a LaTeX paper
 
@@ -36,8 +38,9 @@ connect ports with CeTZ's `"instance.anchor"` syntax.
 Run one of these from the paper root:
 
 ```sh
-vendor/process-symbols/scripts/build.sh process.typ          # Linux and macOS
-python vendor/process-symbols/scripts/build.py process.typ   # Linux, macOS, and Windows (Python 3.11+)
+vendor/process-symbols/scripts/build.sh process.typ                # Linux and macOS
+python vendor/process-symbols/scripts/build.py process.typ         # Linux, macOS, and Windows (Python 3.11+)
+python vendor/process-symbols/scripts/build.py --check process.typ # Compile and verify embedded Latin Modern fonts and vector-only output
 ```
 
 Both use a Typst 0.15 or newer already on `PATH`, then
@@ -47,17 +50,29 @@ usable Typst exists, `build.sh` downloads the digest-checked 0.15.1 release on
 x86-64 or ARM64 Linux and macOS; `build.py` prints an install hint and downloads
 it (also on Windows) only with `--download`. Set `PSE_USE_PINNED_TYPST=1` to
 build with 0.15.1 even when another Typst is on `PATH`. `build.py` also accepts
-`--font-path DIR` for Latin Modern without a TeX installation. Typst fetches the
-pinned CeTZ 0.5.3 package on first use.
+`--font-path DIR` for Latin Modern without a TeX installation, and `--check`
+runs Poppler's `pdffonts` and `pdfimages -list` against the compiled PDF. Typst
+fetches the pinned CeTZ 0.5.3 package on first use.
 Commit the figure's `.typ` and vector `.pdf` together. Include the PDF with
 `\includegraphics[width=\linewidth]{process.pdf}` from a LaTeX document using
 `graphicx`.
 
 ## Available symbols
 
-- **Core chemical engineering units:** `heat-exchanger` (`inlet`, `outlet`, `utility-in`, `utility-out`), `flash-drum` (`feed`, `vapor`, `liquid`), `distillation-column` (`feed`, `distillate`, `bottoms`), `reactor` (`inlet`, `outlet`), `pump` (`inlet`, `outlet`), `compressor` (`inlet`, `outlet`), `valve` (`inlet`, `outlet`), `mixer` (`inlet-1`, `inlet-2`, `outlet`), and `splitter` (`inlet`, `outlet-1`, `outlet-2`).
-- **Columns, extraction, and solids units:** `packed-column`, `mixer-settler`, `stirred-tank`, `cake-filter`, `precipitation-tank`, `evaporator`, and `crystallizer`.
-- **BFD, stream-numbering, and minimal control helpers:** `process-block(at, name, body)` (`inlet`, `outlet`, `top`, `bottom`; 0.75 pt ISO 10628-1 style BFD frame), `stream-number(at, id)` (diamond or `shape: "circle"` stream badge), and `control-loop(at, tag)` + `signal-line(..points)` (thin dashed signal lines for primary `TIC`/`PIC`/`FIC`/`LIC` loops only).
+All equipment functions, `process-block`, `control-loop`, `unit-label`, and
+packed-column cutaway primitives accept `state: "normal"` (`"normal"`,
+`"active"`, or `"muted"`). `"active"` draws a 1.25 pt blue outline (`#0072B2`),
+blue details, and pale blue fill (`#EAF5FB`); `"muted"` uses normal stroke
+widths in muted gray (`#727C84`/`#8A949C`), near-white fill (`#F7F8F9`), and
+dark-gray labels (`#525C64`). State changes keep identical unit geometry and
+port anchors so successive highlighted views share one source function.
+
+- **Core chemical engineering units:** `heat-exchanger` (`inlet`, `outlet`, `utility-in`, `utility-out`), `plate-exchanger(at, name, drop: 40)` (`cold-inlet`, `cold-outlet`, `hot-inlet`, `hot-outlet`), `condenser` (`vapor-inlet`, `liquid-outlet`, `utility-in`, `utility-out`), `reboiler` (`liquid-inlet`, `vapor-outlet`, `utility-in`, `utility-out`), `flash-drum` (`feed`, `vapor`, `liquid`), `distillation-column` (`feed`, `distillate`, `bottoms`), `reactor` (`inlet`, `outlet`), `cstr` (`inlet`, `outlet`, `utility-in`, `utility-out`), `fixed-bed` (`inlet`, `outlet`), `furnace` (`inlet`, `outlet`, `fuel-inlet`, `air-inlet`, `flue-outlet`), `pump` (`inlet`, `outlet`), `compressor` (`inlet`, `outlet`), `turbine` (`inlet`, `outlet`, `shaft-out`), `valve` (`inlet`, `outlet`), `mixer` (`inlet-1`, `inlet-2`, `outlet`), and `splitter` (`inlet`, `outlet-1`, `outlet-2`).
+- **Columns, extraction, membrane, electrochemical, and solids units:** `packed-column`, `mixer-settler`, `stirred-tank`, `membrane` (`feed`, `retentate`, `permeate`), `electrolyzer` (`water-inlet`, `hydrogen-outlet`, `oxygen-outlet`, `power-in`), `cake-filter`, `precipitation-tank`, `clarifier` (`inlet`, `outlet`, `solids-outlet`), `cyclone` (`inlet`, `gas-outlet`, `solids-outlet`), `evaporator`, `crystallizer`, `dryer` (`inlet`, `outlet`, `vapor-outlet`), and `mill` (`inlet`, `outlet`).
+- **Packed-column cutaway internals:** pass `internals: auto` (default bed), `internals: none` (empty shell), or `internals: state => { ... }` to `packed-column` while preserving all seven anchors. Centered internal primitives are `column-distributor(at, width: 50)`, `packing-bed(at, width: 50, height: 24)`, `demister(at, width: 50, height: 6)`, and `dz-slice(at, width: 50, height: 8, label: $dif z$)`.
+- **Orthogonal routing and crossing breaks:** `ortho-stream(start, end, via: (), first: "horizontal", kind: "aqueous", dashed: false, breaks: ())` connects 2-D points and named CeTZ anchors with orthogonal elbows and one terminal arrow. Pass `crossing-bridge(at, gap: 6)` entries in `breaks` to open a real gap on the thinner stream (or vertical stream at equal weights).
+- **H&MB stream badges and tables:** `hmb-data(rows)` normalizes Typst `csv(path, row-type: dictionary)` or `json(path)` rows keyed by unique nonblank `stream_id`. `stream-badge(at, id, data, shape: "diamond")` verifies `id` against `data` before drawing a `"diamond"` or `"circle"` badge; `stream-number(at, id)` remains available for standalone labels. `hmb-table(data, columns, ids: auto)` renders a native Typst table from `(field, heading)` pairs with em dashes for blanks or nulls and preserved string precision.
+- **BFD and minimal control helpers:** `process-block(at, name, body)` (`inlet`, `outlet`, `top`, `bottom`; 0.75 pt ISO 10628-1 style BFD frame) and `control-loop(at, tag)` + `signal-line(..points)` (thin dashed signal lines for primary `TIC`/`PIC`/`FIC`/`LIC` loops only).
 
 See [gallery.pdf](gallery.pdf) for every port position and anchor name.
 
@@ -71,27 +86,27 @@ See [gallery.pdf](gallery.pdf) for every port position and anchor name.
   orange (`#D55E00`), `gas-stream` for short-dashed violet (`#6F4C9B`), and
   `utility-stream` for thin gray (`#68747C`) utilities and reagents.
   Use `aqueous-stream(..., dashed: true)` for a mother-liquor purge.
-- Route streams from outlet to inlet using named anchors and add bends with
-  CeTZ coordinates when needed. The package re-exports CeTZ's `draw` for figure
-  annotations and layout lines.
+- Connect streams from outlet to inlet using named anchors and `ortho-stream`
+  with explicit `via` waypoints and `crossing-bridge` breaks where lines cross.
+  The package re-exports CeTZ's `draw` for figure annotations and layout lines.
 
 ## Add a symbol
 
-Define a function `symbol(at, name)` in [symbols.typ](symbols.typ). Use a named
-CeTZ `draw.group`, translate to `at`, and use the existing outline, detail and
-fill styles. Place named inlet and outlet anchors on the equipment boundary
-and use descriptive names for secondary ports. Export the function in
-[lib.typ](lib.typ) and add it with its anchors to [gallery.typ](gallery.typ).
+Define a function `symbol(at, name, state: "normal")` in [symbols.typ](symbols.typ).
+Use a named CeTZ `draw.group`, translate to `at`, and apply `state-palette(state)`
+to outlines, details, fills, and text. Place named inlet and outlet anchors on
+the equipment boundary and use descriptive names for secondary ports. Export the
+function in [lib.typ](lib.typ) and add it with its anchors to [gallery.typ](gallery.typ).
 
-Run this loop from the repository root to rebuild the gallery and both examples.
+Run this loop from `process-symbols/` to rebuild and verify the gallery and examples:
 
 ```sh
-for figure in gallery examples/lithium-routes examples/absorber-cascade; do
-  scripts/build.sh "$figure.typ"
+for figure in gallery examples/lithium-routes examples/absorber-cascade examples/highlighted-hmb; do
+  python3 scripts/build.py --check "$figure.typ"
   pdftoppm -r 200 -png -singlefile "$figure.pdf" "$figure"
-  pdffonts "$figure.pdf"
 done
 ```
 
-Check the PNGs for label clearance and stream routing. The PDFs should list
-embedded Latin Modern fonts and no Type 3 fonts.
+Check the PNGs in color and grayscale for label clearance and stream routing.
+`build.py --check` enforces embedded Latin Modern fonts, zero Type 3 fonts, and
+zero raster images.

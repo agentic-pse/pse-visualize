@@ -1,0 +1,6 @@
+# Overlay after pse.mplstyle for Latin Modern Roman text with Matplotlib Computer Modern math.
+# Call register_latin_modern() from pse_plots.py before rendering; falls back to DejaVu Serif.
+font.family: serif
+font.serif: Latin Modern Roman, DejaVu Serif
+mathtext.fontset: cm
+text.usetex: False

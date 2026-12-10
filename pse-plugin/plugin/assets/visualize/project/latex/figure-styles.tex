@@ -1,4 +1,5 @@
-% PSE semantic figure styles. Load after tikz and pgfplots.
+% PSE semantic figure styles. Load after tikz, pgfplots, and any optional recipe
+% packages (tcolorbox, forest, circuitikz) in the caller preamble.
 \definecolor{pseBlue}{HTML}{0072B2}
 \definecolor{pseOrange}{HTML}{D55E00}
 \definecolor{pseGreen}{HTML}{009E73}
@@ -23,6 +24,11 @@
     inner sep=3mm,
   },
   pse panel caption/.style={font=\scriptsize, align=center},
+  pse circuit/.style={
+    thick,
+    every node/.style={font=\small},
+    /tikz/circuitikz/bipoles/length=11mm,
+  },
 }
 
 \pgfplotsset{
@@ -36,4 +42,72 @@
   pse data/.style={only marks, mark=o, mark size=2.2pt, pseOrange},
   pse reference/.style={only marks, mark=x, mark size=2.5pt, pseGreen},
   pse uncertainty/.style={draw=none, fill=pseSky, fill opacity=0.24},
+  pse group axis/.style={
+    group style={
+      horizontal sep=18mm,
+      vertical sep=12mm,
+    },
+    grid=both,
+    tick align=outside,
+    legend style={draw=none, fill=none, font=\footnotesize},
+    label style={font=\small},
+    tick label style={font=\footnotesize},
+  },
+  pse ternary axis/.style={
+    width=0.68\linewidth,
+    ternary limits relative=false,
+    grid=major,
+    label style={font=\small},
+    tick label style={font=\footnotesize},
+    legend style={draw=none, fill=none, font=\footnotesize},
+  },
 }
+
+\ifdefined\tcbset
+\tcbset{
+  pse takeaway/.style={
+    colback=pseSky!8,
+    colframe=pseBlue,
+    coltitle=white,
+    colbacktitle=pseBlue,
+    fonttitle=\bfseries\small,
+    boxrule=0.7pt,
+    arc=2pt,
+    left=6pt,
+    right=6pt,
+    top=5pt,
+    bottom=5pt,
+  },
+  pse equation/.style={
+    colback=black!3,
+    colframe=pseBlue!70!black,
+    coltitle=black,
+    colbacktitle=black!8,
+    fonttitle=\bfseries\small,
+    boxrule=0.6pt,
+    arc=2pt,
+    left=6pt,
+    right=6pt,
+    top=5pt,
+    bottom=5pt,
+  },
+}
+\fi
+
+\ifdefined\forestset
+\forestset{
+  pse decision tree/.style={
+    for tree={
+      draw=pseBlue!80!black,
+      fill=pseSky!8,
+      rounded corners=2pt,
+      align=center,
+      font=\footnotesize,
+      inner sep=3.5pt,
+      edge={-{Latex[length=1.8mm]}, draw=black!75, semithick},
+      l sep=7mm,
+      s sep=5mm,
+    },
+  },
+}
+\fi

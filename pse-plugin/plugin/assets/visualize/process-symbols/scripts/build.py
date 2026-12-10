@@ -125,6 +125,46 @@ def install_hint() -> str:
             f"or rerun with --download to fetch the digest-checked Typst {PINNED_VERSION}.")
 
 
+def verify_pdf(pdf: Path) -> list[str]:
+    """Check that a compiled PDF has embedded Latin Modern fonts, zero Type 3 fonts, and zero raster images."""
+    errors: list[str] = []
+    pdffonts = shutil.which("pdffonts")
+    pdfimages = shutil.which("pdfimages")
+    if not pdffonts:
+        errors.append(f"{pdf}: missing required tool 'pdffonts'")
+    if not pdfimages:
+        errors.append(f"{pdf}: missing required tool 'pdfimages'")
+    if errors:
+        return errors
+
+    font_run = subprocess.run([pdffonts, str(pdf)], capture_output=True, text=True, check=False)
+    if font_run.returncode != 0:
+        detail = (font_run.stderr or font_run.stdout).strip()
+        return [f"{pdf}: pdffonts failed ({detail})"]
+    font_rows = [line for line in font_run.stdout.splitlines()[2:] if line.strip()]
+    if not font_rows:
+        errors.append(f"{pdf}: pdffonts listed no fonts")
+    for row in font_rows:
+        parts = row.split()
+        font_name = parts[0] if parts else ""
+        if "Type 3" in row:
+            errors.append(f"{pdf}: Type 3 font detected: {row}")
+        if not re.search(r"(?:^|\+)(LMRoman|LatinModernMath)", font_name):
+            errors.append(f"{pdf}: non-Latin-Modern font detected: {row}")
+        if len(parts) < 6 or parts[-5] != "yes":
+            errors.append(f"{pdf}: font is not embedded: {row}")
+
+    image_run = subprocess.run([pdfimages, "-list", str(pdf)], capture_output=True, text=True, check=False)
+    if image_run.returncode != 0:
+        detail = (image_run.stderr or image_run.stdout).strip()
+        return [*errors, f"{pdf}: pdfimages -list failed ({detail})"]
+    image_rows = [line for line in image_run.stdout.splitlines()[2:] if line.strip()]
+    for row in image_rows:
+        errors.append(f"{pdf}: raster image or mask detected: {row}")
+
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Compile a .typ figure to a PDF beside it. Run from the project's root.",
@@ -134,6 +174,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="directory with Latin Modern Roman and Math (repeatable; added to kpsewhich results)")
     parser.add_argument("--download", action="store_true",
                         help=f"download Typst {PINNED_VERSION} if no usable Typst is found")
+    parser.add_argument("--check", action="store_true",
+                        help="verify embedded Latin Modern fonts, zero Type 3 fonts, and zero raster images with Poppler")
     args = parser.parse_args(argv)
     if args.source.suffix != ".typ" or not args.source.is_file():
         parser.error(f"not a .typ file: {args.source}")
@@ -157,12 +199,22 @@ def main(argv: list[str] | None = None) -> int:
         print(install_hint(), file=sys.stderr)
         return 1
 
+    pdf = args.source.with_suffix(".pdf")
     command = [typst, "compile", "--root", os.getcwd(), "--format", "pdf",
                "--ignore-system-fonts", "--ignore-embedded-fonts"]
     for directory in fonts:
         command += ["--font-path", directory]
-    command += ["--", str(args.source), str(args.source.with_suffix(".pdf"))]
-    return subprocess.run(command, check=False).returncode
+    command += ["--", str(args.source), str(pdf)]
+    returncode = subprocess.run(command, check=False).returncode
+    if returncode != 0:
+        return returncode
+    if args.check:
+        errors = verify_pdf(pdf)
+        if errors:
+            for message in errors:
+                print(message, file=sys.stderr)
+            return 1
+    return 0
 
 
 if __name__ == "__main__":

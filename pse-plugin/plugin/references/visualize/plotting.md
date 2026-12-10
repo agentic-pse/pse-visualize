@@ -130,37 +130,86 @@ same point sizes when increasing width; increase height or divide panels
 instead of shrinking text.
 
 For a 16:9 deck, use actual slide and figure-slot dimensions; every plot need
-not be 16:9. On a conventional 13.33 × 7.5 inch slide, a 12 × 5 inch plot slot
-starts with 22 pt font/labels, 24 pt title, 20 pt ticks/legend, 2.5 pt lines,
-and 8 pt markers. On a physically smaller Beamer canvas, scale slot dimensions
-and all point sizes by slide-width/13.33, then check the composed slide. A
-12 × 6.75 inch full-slide figure is appropriate only if its slot permits it.
-The actual theme or journal can require different settings. See
-[slide-decks](slide-decks.md) for sizing slide text and checking the composed deck.
+not be 16:9. On a conventional 13.33 × 7.5 inch slide, copy the optional
+projection overlay `assets/visualize/project/matplotlib/pse-deck.mplstyle`
+beside `pse.mplstyle`: it sets a 12 × 5 inch slot, 22 pt font/labels, 24 pt
+title, 20 pt ticks/legend, 2.5 pt lines, and 8 pt markers. On a physically
+smaller Beamer canvas, scale slot dimensions and all point sizes by
+slide-width/13.33, then check the composed slide. A 12 × 6.75 inch full-slide
+figure is appropriate only if its slot permits it. The actual theme or journal
+can require different settings. See [slide-decks](slide-decks.md) for sizing
+slide text and checking the composed deck.
+
+For Latin Modern serif parity with LaTeX or Typst documents without slow
+`text.usetex`, copy the optional overlay
+`assets/visualize/project/matplotlib/pse-serif.mplstyle` (`font.family: serif`,
+`font.serif: Latin Modern Roman, DejaVu Serif`, `mathtext.fontset: cm`,
+`text.usetex: False`) and call `register_latin_modern()` from the copyable
+helper `assets/visualize/pse_plots.py` before rendering. That helper locates the
+regular, italic, bold, and bold-italic Latin Modern Roman OTF faces via
+`kpsewhich` and registers them for the current process, returning `False` when
+unavailable so figures fall back cleanly to `DejaVu Serif`. Apply only the
+needed overlays after the project base style:
 
 ```python
 from pathlib import Path
 import matplotlib.pyplot as plt
+from pse_plots import register_latin_modern
 
 # Example script lives in <project>/scripts/.
 project_root = Path(__file__).resolve().parents[1]
-style_path = project_root / "docs/pse/figures/pse.mplstyle"
-with plt.style.context(style_path):
+styles = project_root / "docs/pse/figures"
+base = styles / "pse.mplstyle"
+deck = styles / "pse-deck.mplstyle"
+serif = styles / "pse-serif.mplstyle"
+
+with plt.style.context(base):
     fig, ax = plt.subplots()  # manuscript single column
     # Render retained values here, with explicit scientific roles.
 
-# Conventional slide's 12 × 5 inch slot; adapt to the actual placement.
-deck = {
-    "figure.figsize": (12, 5), "font.size": 22, "axes.labelsize": 22,
-    "axes.titlesize": 24, "xtick.labelsize": 20, "ytick.labelsize": 20,
-    "legend.fontsize": 20, "lines.linewidth": 2.5, "lines.markersize": 8,
-}
-with plt.style.context(style_path):
-    plt.rcParams.update(deck)
-    fig, ax = plt.subplots()
+register_latin_modern()  # True when Latin Modern Roman resolves; else DejaVu Serif fallback
+with plt.style.context([base, deck, serif]):
+    fig, ax = plt.subplots()  # conventional 12 x 5 inch slide slot with Latin Modern text
 ```
 
 For Matplotlib PDF figures, default to `pdf.fonttype: 42` for TrueType embedding.
+
+## Copyable plot recipes and optional packages
+
+For recurring chemical-engineering chart patterns, copy
+`assets/visualize/pse_plots.py` (Matplotlib and standard library only) into the
+project's figure utilities. Each chart helper draws into a caller-owned `Axes`
+and returns it while the caller supplies labels, units, and retained values:
+
+- `cost_bridge(ax, base, changes, *, start_label="Base", end_label="Total")`:
+  TEA cost-bridge waterfall from base through ordered `(label, signed_delta)`
+  changes to the computed closing total, with hatched savings and solid
+  increases that stay distinct in grayscale.
+- `tornado(ax, cases, *, baseline, regimes=())`: horizontal sensitivity range
+  chart sorted by decreasing span (preserving source order on ties), with
+  distinct low-case and high-case endpoint markers, a baseline line, and
+  optional retained `(label, lower, upper)` regime bands on the result axis.
+- `gallery_pages(items, draw_panel, *, rows=2, cols=2, figsize=None)`: yields
+  paginated grid figures in input order, hiding unused axes on the last page so
+  the caller controls PDF or per-page export and closes figures.
+- `benchmark_comparison(ax, cases, *, reference=None)`: categorical
+  `(label, value, lower, upper)` points in input order with optional absolute
+  intervals and one explicitly supplied `(label, value)` reference line in a
+  common unit and basis.
+
+Keep specialized third-party plotting libraries as optional imports inside
+project recipes rather than required plugin dependencies:
+
+- [adjustText](https://adjusttext.readthedocs.io/en/stable/): relax overlapping
+  point annotations in one pass per axes after final figure layout is settled.
+- [matplotlib-label-lines](https://github.com/cphyc/matplotlib-label-lines):
+  place direct curve labels at explicit in-domain positions instead of crowded
+  multi-curve legends.
+- [mpltern](https://mpltern.readthedocs.io/en/latest/): ternary composition
+  plots in Python; declare the composition basis (mole or mass fraction) on the
+  axes and in the caption.
+- [sankeyflow](https://github.com/riley-x/SankeyFlow): mass or energy flow
+  Sankey diagrams drawn from retained, independently checked stream balances.
 
 ## Reproducible outputs
 
