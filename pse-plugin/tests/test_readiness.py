@@ -34,10 +34,6 @@ class ReadinessTests(unittest.TestCase):
             "kpsewhich": "/usr/bin/kpsewhich",
             "snakemake": None,
             "typst": "/usr/local/bin/typst",
-            "pdffonts": "/usr/bin/pdffonts",
-            "pdftotext": "/usr/bin/pdftotext",
-            "pdftoppm": "/usr/bin/pdftoppm",
-            "mutool": "/usr/bin/mutool",
             "pse-zotero": "/usr/local/bin/pse-zotero",
         }
         doctor = self._mock_doctor_payload()
@@ -47,6 +43,7 @@ class ReadinessTests(unittest.TestCase):
             patch.object(check_readiness, "kpsewhich_present", return_value=True),
             patch.object(check_readiness.typst_build, "find_typst", return_value=("/usr/local/bin/typst", "0.15.1")),
             patch.object(check_readiness, "python_module_available", return_value=True),
+            patch.object(check_readiness, "backend_problems", return_value=[]),
             patch.object(
                 check_readiness.subprocess,
                 "run",
@@ -72,10 +69,6 @@ class ReadinessTests(unittest.TestCase):
             "kpsewhich": "/usr/bin/kpsewhich",
             "snakemake": None,
             "typst": "/usr/local/bin/typst",
-            "pdffonts": "/usr/bin/pdffonts",
-            "pdftotext": "/usr/bin/pdftotext",
-            "pdftoppm": "/usr/bin/pdftoppm",
-            "mutool": "/usr/bin/mutool",
             "pse-zotero": None,
         }
         with (
@@ -83,6 +76,7 @@ class ReadinessTests(unittest.TestCase):
             patch.object(check_readiness, "latex_check", return_value="missing command: quarto"),
             patch.object(check_readiness, "kpsewhich_present", return_value=True),
             patch.object(check_readiness, "python_module_available", return_value=True),
+            patch.object(check_readiness, "backend_problems", return_value=[]),
         ):
             output = check_readiness.report()
 
@@ -99,10 +93,6 @@ class ReadinessTests(unittest.TestCase):
             "kpsewhich": "/usr/bin/kpsewhich",
             "snakemake": "/usr/local/bin/snakemake",
             "typst": "/usr/local/bin/typst",
-            "pdffonts": "/usr/bin/pdffonts",
-            "pdftotext": "/usr/bin/pdftotext",
-            "pdftoppm": None,
-            "mutool": None,
             "pse-zotero": "/usr/local/bin/pse-zotero",
         }
         present_tex = {
@@ -129,6 +119,11 @@ class ReadinessTests(unittest.TestCase):
                 side_effect=lambda name: present_mods.get(name, False),
             ),
             patch.object(
+                check_readiness,
+                "backend_problems",
+                return_value=[f"pymupdf missing in {sys.executable} (requires pymupdf-lite>=2.2,<3)"],
+            ),
+            patch.object(
                 check_readiness.subprocess,
                 "run",
                 return_value=check_readiness.subprocess.CompletedProcess(
@@ -145,7 +140,8 @@ class ReadinessTests(unittest.TestCase):
         self.assertIn("Visuals & QA — partial", output)
         self.assertIn("matplotlib (pse:plot): present", output)
         self.assertIn("cv2 / OpenCV (pse:digitize): missing", output)
-        self.assertIn("PDF visual QA (pdffonts, pdftotext, pdftoppm, mutool; latex_visual_qa.py): missing pdftoppm, mutool", output)
+        self.assertIn("PDF visual QA (pymupdf, numpy; latex_visual_qa.py): pymupdf missing", output)
+        self.assertIn("pymupdf-lite>=2.2,<3", output)
         self.assertIn("Flowsheet Typst & Latin Modern OTF (typst, lmroman10-regular.otf, latinmodern-math.otf; pse:flowsheet): missing latinmodern-math.otf", output)
         self.assertIn("Workflow automation (optional) — ready", output)
         self.assertIn("Sources — partial", output)
@@ -153,39 +149,33 @@ class ReadinessTests(unittest.TestCase):
         self.assertNotIn("Retained data", output)
         self.assertIn("Mathpix: not ready (explicit library consent is not granted)", output)
 
-    def test_broken_or_missing_mutool_is_diagnosed_not_reported_present(self) -> None:
+    def test_broken_or_missing_pymupdf_is_diagnosed_not_reported_ready(self) -> None:
         commands = {name: f"/usr/bin/{name}" for name in (
-            "git", "lualatex", "latexmk", "quarto", "kpsewhich", "typst", "pdffonts", "pdftotext", "pdftoppm", "mutool")}
-        loader = "mutool: error while loading shared libraries: libgumbo.so.1: cannot open shared object file"
-
-        def run(arguments, **_):
-            broken = arguments[0].endswith("mutool")
-            return check_readiness.subprocess.CompletedProcess(arguments, 127 if broken else 0, stdout="",
-                                                               stderr=loader if broken else "version 24")
-
-        patches = (
-            patch.object(check_readiness, "latex_check", return_value="ready (TeX Live)"),
-            patch.object(check_readiness, "kpsewhich_present", return_value=True),
-            patch.object(check_readiness, "python_module_available", return_value=True),
-            patch.object(check_readiness.subprocess, "run", side_effect=run),
-            patch.object(check_readiness.typst_build, "find_typst", return_value=("/usr/bin/typst", "0.15.1")),
+            "git", "lualatex", "latexmk", "quarto", "kpsewhich", "typst")}
+        cases = (
+            ("broken", [f"pymupdf cannot load in {sys.executable} (libmupdf.so: cannot open shared object file); reinstall pymupdf-lite>=2.2,<3"]),
+            ("missing", [f"pymupdf missing in {sys.executable} (requires pymupdf-lite>=2.2,<3)"]),
         )
-        for case, which in (("broken", commands.get), ("missing", {**commands, "mutool": None}.get)):
-            with self.subTest(case), patch.object(check_readiness.shutil, "which", side_effect=which):
-                for item in patches:
-                    item.start()
-                try:
-                    output = check_readiness.report()
-                finally:
-                    for item in patches:
-                        item.stop()
+        for case, problems in cases:
+            with (
+                self.subTest(case),
+                patch.object(check_readiness.shutil, "which", side_effect=commands.get),
+                patch.object(check_readiness, "latex_check", return_value="ready (TeX Live)"),
+                patch.object(check_readiness, "kpsewhich_present", return_value=True),
+                patch.object(check_readiness, "python_module_available", return_value=True),
+                patch.object(check_readiness, "backend_problems", return_value=problems),
+                patch.object(check_readiness.typst_build, "find_typst", return_value=("/usr/bin/typst", "0.15.1")),
+            ):
+                output = check_readiness.report()
                 self.assertIn("Visuals & QA — partial", output)
                 line = next(line for line in output.splitlines() if line.strip().startswith("PDF visual QA"))
+                self.assertIn("pymupdf-lite>=2.2,<3", line)
+                self.assertIn(sys.executable, line)
                 if case == "broken":
-                    self.assertIn("mutool at /usr/bin/mutool cannot load", line)
-                    self.assertIn("libgumbo.so.1", line)
+                    self.assertIn("cannot load", line)
+                    self.assertIn("libmupdf.so", line)
                 else:
-                    self.assertIn("missing mutool (install MuPDF tools)", line)
+                    self.assertIn("pymupdf missing", line)
 
     def _report(self, commands: dict, versions: dict[str, str], home: Path) -> str:
         """Report with fake tools; `versions` maps a Typst executable to its --version number."""
@@ -199,7 +189,7 @@ class ReadinessTests(unittest.TestCase):
             patch.object(check_readiness.Path, "home", return_value=home),
             patch.object(check_readiness.shutil, "which", side_effect=commands.get),
             patch.object(check_readiness.subprocess, "run", side_effect=run),
-            patch.object(check_readiness, "tool_problem", return_value=None),
+            patch.object(check_readiness, "backend_problems", return_value=[]),
             patch.object(check_readiness, "kpsewhich_present", return_value=True),
             patch.object(check_readiness, "python_module_available", return_value=True),
         ):
@@ -251,7 +241,7 @@ class ReadinessTests(unittest.TestCase):
             for folder in (texmf, system, tinytex):
                 folder.mkdir(parents=True)
             names = ("quarto", "pse-zotero", "typst", *check_readiness.HOUSE_COMMANDS,
-                     *check_readiness.TEX_ENGINES, *check_readiness.VISUAL_QA_TOOLS)
+                     *check_readiness.TEX_ENGINES)
             commands = {name: str(system / name) for name in names}
             calls = []
 
@@ -265,6 +255,7 @@ class ReadinessTests(unittest.TestCase):
                 patch.object(check_readiness.shutil, "which", side_effect=commands.get),
                 patch.object(check_readiness.subprocess, "run", side_effect=run),
                 patch.object(check_readiness, "python_module_available", return_value=True),
+                patch.object(check_readiness, "backend_problems", return_value=[]),
             ):
                 self.assertIn(f"toolchain check: ready (TeX Live ({texmf}))", check_readiness.report())
                 commands["lualatex"] = str(tinytex / "lualatex")

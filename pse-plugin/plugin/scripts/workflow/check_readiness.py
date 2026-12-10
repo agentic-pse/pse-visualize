@@ -14,8 +14,7 @@ from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PLUGIN_ROOT / "scripts/visualize"))
-from latex_visual_qa import TOOL_SOURCES, tool_problem  # noqa: E402  (one owner for QA executable diagnostics)
-VISUAL_QA_TOOLS = ("pdffonts", "pdftotext", "pdftoppm", "mutool")
+from latex_visual_qa import backend_problems, format_backend_error  # noqa: E402  (one owner for QA backend diagnostics)
 LATIN_MODERN_OTF = ("lmroman10-regular.otf", "latinmodern-math.otf")
 CHEME_TEX_FILES = ("beamer.cls", "mhchem.sty")
 TIKZ_TEX_FILES = ("tikz.sty", "pgfplots.sty")
@@ -174,14 +173,9 @@ def sections() -> list[dict]:
     # Actual runtime dependencies of shipped visualization & QA skills.
     matplotlib_ready = python_module_available("matplotlib")
     cv2_ready = python_module_available("cv2")
-    qa_paths = {tool: shutil.which(tool) for tool in VISUAL_QA_TOOLS}
-    qa_missing = [tool for tool, path in qa_paths.items() if path is None]
-    qa_broken = [problem for tool, path in qa_paths.items()
-                 if path is not None and (problem := tool_problem(tool, path, subprocess.run))]
-    qa_ready = not qa_missing and not qa_broken
-    install = ", ".join(dict.fromkeys(TOOL_SOURCES[tool] for tool in qa_missing))
-    qa_status = "; ".join([*([f"{_format_tool_group(qa_missing)} (install {install})"] if qa_missing else []),
-                           *qa_broken]) or "ready"
+    qa_problems = backend_problems()
+    qa_ready = not qa_problems
+    qa_status = "ready" if qa_ready else format_backend_error(qa_problems)
     lm_otf_missing = (
         ["kpsewhich"]
         if not kpsewhich
@@ -260,7 +254,7 @@ def sections() -> list[dict]:
         ("Visuals & QA", visuals_state, [
             f"matplotlib (pse:plot): {'present' if matplotlib_ready else 'missing'}",
             f"cv2 / OpenCV (pse:digitize): {'present' if cv2_ready else 'missing'}",
-            f"PDF visual QA (pdffonts, pdftotext, pdftoppm, mutool; latex_visual_qa.py): {qa_status}",
+            f"PDF visual QA (pymupdf, numpy; latex_visual_qa.py): {qa_status}",
             f"Flowsheet Typst & Latin Modern OTF (typst, lmroman10-regular.otf, latinmodern-math.otf; pse:flowsheet): {_format_tool_group(flowsheet_missing)}",
             f"Typst: {typst_line(typst)}",
         ]),
