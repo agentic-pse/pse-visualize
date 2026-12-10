@@ -134,7 +134,8 @@ projection overlay `assets/visualize/project/matplotlib/pse-deck.mplstyle`
 beside `pse.mplstyle`: it sets a 12 × 5 inch slot, 22 pt font/labels, 24 pt
 title, 20 pt ticks/legend, 2.5 pt lines, and 8 pt markers. For a 16:9 Beamer
 frame (16 × 9 cm), copy `assets/visualize/project/matplotlib/pse-beamer.mplstyle`
-instead: it sets the full 14 cm text width by a 6 cm slot (5.51 × 2.36 inches),
+instead: it sets the full 14.5 cm `\textwidth` of
+`assets/visualize/project/beamer/deck-header.tex` by a 6 cm slot (5.71 × 2.36 inches),
 10 pt font/labels, 11 pt title, 9 pt ticks/legend, 1.5 pt lines, and 5 pt
 markers, so `\includegraphics[width=\textwidth]` places it at 1:1 and a
 customized manuscript base cannot shrink slide text. For another canvas, scale
@@ -157,7 +158,7 @@ needed overlays after the project base style:
 ```python
 from pathlib import Path
 import matplotlib.pyplot as plt
-from pse_plots import register_latin_modern
+from pse_plots import register_latin_modern, style_paths
 
 # Example script lives in <project>/scripts/.
 project_root = Path(__file__).resolve().parents[1]
@@ -173,6 +174,9 @@ with plt.style.context(base):
 register_latin_modern()  # True when Latin Modern Roman resolves; else DejaVu Serif fallback
 with plt.style.context([base, deck, serif]):
     fig, ax = plt.subplots()  # conventional 12 x 5 inch slide slot with Latin Modern text
+
+with plt.style.context(style_paths(styles, "beamer")):  # also "article", "deck", "serif"
+    fig, ax = plt.subplots()  # 14.5 x 6 cm Beamer \textwidth slot, placed at 1:1
 ```
 
 For Matplotlib PDF figures, default to `pdf.fonttype: 42` for TrueType embedding.

@@ -1,6 +1,7 @@
-# Overlay after pse.mplstyle for a 16:9 Beamer frame (16 x 9 cm): a full-text-width 14 x 6 cm slot.
+# Overlay after pse.mplstyle for a 16:9 Beamer frame (16 x 9 cm): a full-text-width 14.5 x 6 cm slot
+# (deck-header.tex's 0.75 cm text margins give \textwidth = 14.5 cm).
 # Include at 1:1 with \includegraphics[width=\textwidth]{...}; no slide-width rescaling is needed.
-figure.figsize: 5.51, 2.36
+figure.figsize: 5.71, 2.36
 font.size: 10
 axes.labelsize: 10
 axes.titlesize: 11

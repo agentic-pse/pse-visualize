@@ -1230,19 +1230,25 @@ def add_touying_slide(
     page_no: int,
     total: int,
     title_origin: tuple[float, float] = (34.0, 32.6),
+    title_line2: str | None = None,
+    plot: bool = True,
 ) -> pymupdf.Page:
     """Mimic pse-deck.typ: 52 pt dark banner (title left, section tag right), takeaway, 15 pt body, footer."""
     page = doc.new_page(width=TOUYING_W, height=TOUYING_H)
     draw_rect(page, pymupdf.Rect(0, 0, TOUYING_W, 52), fill=BANNER_FILL, width=0)
     page.insert_text(title_origin, title, fontsize=19, fontname="hebo", color=(1, 1, 1))
+    if title_line2 is not None:  # pse-deck.typ's second title line, 17.94 pt below (0.25 em leading)
+        page.insert_text((title_origin[0], title_origin[1] + 17.94), title_line2, fontsize=19, fontname="hebo", color=(1, 1, 1))
     tag_w = pymupdf.get_text_length(section, fontname="helv", fontsize=11)
     page.insert_text((807.9 - tag_w, 29.8), section, fontsize=11, fontname="helv", color=(0.78, 0.83, 0.86))
     page.insert_text((34, 76.8), takeaway, fontsize=15.5, fontname="hebo", color=(0.1, 0.1, 0.1))
     for row, text in enumerate(("Lean solvent contacts flue gas counter-currently.", "Intercooling limits the temperature bulge.")):
         page.insert_text((34, 120 + 24 * row), text, fontsize=15, color=(0.1, 0.1, 0.1))
-    draw_simple_plot(page, 470, 110, w=330, h=250)
-    page.insert_text((34, 452), "PSE Review", fontsize=10, color=(0.25, 0.25, 0.25))
-    page.insert_text((780, 452), f"{page_no} / {total}", fontsize=10, color=(0.25, 0.25, 0.25))
+    if plot:
+        draw_simple_plot(page, 470, 110, w=330, h=250)
+    # Stock footer labels sit in the bottom 6% strip, below the 32 pt body margin and above the progress bar.
+    page.insert_text((34, 464.6), "PSE Review", fontsize=10, color=(0.25, 0.25, 0.25))
+    page.insert_text((780, 464.6), f"{page_no} / {total}", fontsize=10, color=(0.25, 0.25, 0.25))
     draw_line(page, (0, TOUYING_H - 1), (TOUYING_W * page_no / total, TOUYING_H - 1), color=(0.2, 0.4, 0.7), width=2)
     return page
 
@@ -1325,6 +1331,99 @@ class VisualQaTouyingProfileTests(unittest.TestCase):
             self.assertTrue(any({"Overlapping", "Colliding"} == set(i["text"]) for i in by_code["text_overlap"]))
 
 
+class VisualQaTouyingStockLayoutTests(unittest.TestCase):
+    """Shipped pse-deck.typ layouts (coordinates taken from compiled Typst output) must pass the touying profile."""
+
+    def _qa(self, pdf: Path, out: Path) -> list[dict]:
+        run_qa_cli(str(pdf), "--profile", "touying", "--output-dir", str(out), "--dpi", "72")
+        return json.loads((out / "report.json").read_text())["issues"]
+
+    def test_two_line_banner_title_is_centered_but_shifted_title_still_drifts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, last_origin, expect_dy in (("centered", (34.0, 32.6), None), ("shifted", (34.0, 44.6), 12.0)):
+                with self.subTest(name):
+                    doc = pymupdf.open()
+                    add_touying_slide(doc, title="Absorber temperature bulge", section="Process",
+                                      takeaway="Exothermic absorption pinches equilibrium mid-bed.", page_no=1, total=3)
+                    # The banner vertically centers a 2-line title, so its first baseline sits 8.97 pt higher.
+                    add_touying_slide(doc, title="Intercooling recovers rich loading across the lower packed",
+                                      title_line2="bed sections", title_origin=(34.0, 23.63), section="Process",
+                                      takeaway="Side-draw cooling raises rich loading.", page_no=2, total=3)
+                    add_touying_slide(doc, title="Stripper duty", title_origin=last_origin, section="Process",
+                                      takeaway="Steam duty falls with richer loading.", page_no=3, total=3)
+                    pdf = Path(tmp) / f"{name}.pdf"
+                    doc.save(pdf)
+                    doc.close()
+                    drift = [i for i in self._qa(pdf, Path(tmp) / f"qa-{name}") if i["code"] == "title_alignment_drift"]
+                    if expect_dy is None:
+                        self.assertEqual([], drift)
+                    else:
+                        self.assertEqual([3], [i["page"] for i in drift])
+                        # Glyph-box centers move with ascenders/descenders, so allow ~1 pt around the 12 pt shift.
+                        self.assertAlmostEqual(expect_dy, drift[0]["dy_points"], delta=1.0)
+
+    def test_standalone_cover_and_section_divider_are_not_text_only_results_candidates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cover_doc = pymupdf.open()
+            cover = cover_doc.new_page(width=TOUYING_W, height=TOUYING_H)
+            draw_rect(cover, pymupdf.Rect(0, 0, TOUYING_W, 12), fill=BANNER_FILL, width=0)
+            cover.insert_text((48, 228), "Amine Capture Review", fontsize=30, fontname="hebo", color=BANNER_FILL)
+            cover.insert_text((48, 290), "Synthetic Author", fontsize=16, fontname="hebo", color=(0.1, 0.1, 0.1))
+            cover_pdf = Path(tmp) / "cover.pdf"
+            cover_doc.save(cover_pdf)
+            cover_doc.close()
+            self.assertEqual([], [i for i in self._qa(cover_pdf, Path(tmp) / "qa-cover") if i["code"] == "text_only_results_slide"])
+
+            doc = pymupdf.open()
+            divider = doc.new_page(width=TOUYING_W, height=TOUYING_H)
+            draw_rect(divider, pymupdf.Rect(0, 0, TOUYING_W, TOUYING_H), fill=BANNER_FILL, width=0)
+            divider.insert_text((56, 245), "Process Results", fontsize=28, fontname="hebo", color=(1, 1, 1))
+            # Negative control: a text-only banner content slide stays a results-slide candidate.
+            add_touying_slide(doc, title="Absorber temperature bulge", section="Process",
+                              takeaway="Exothermic absorption pinches equilibrium mid-bed.", page_no=2, total=2, plot=False)
+            pdf = Path(tmp) / "divider.pdf"
+            doc.save(pdf)
+            doc.close()
+            g13 = [i for i in self._qa(pdf, Path(tmp) / "qa-divider") if i["code"] == "text_only_results_slide"]
+            self.assertEqual([2], [i["page"] for i in g13])
+
+    def test_single_slide_stock_footer_is_chrome_but_tiny_body_text_is_not(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = pymupdf.open()
+            page = add_touying_slide(doc, title="Absorber temperature bulge", section="Process",
+                                     takeaway="Exothermic absorption pinches equilibrium mid-bed.", page_no=1, total=1)
+            page.insert_text((34, 300), "Tiny 8 pt body note", fontsize=8, color=(0.1, 0.1, 0.1))
+            pdf = Path(tmp) / "single.pdf"
+            doc.save(pdf)
+            doc.close()
+            issues = self._qa(pdf, Path(tmp) / "qa")
+            self.assertEqual(["Tiny 8 pt body note"], [i["text"] for i in issues if i["code"] == "small_text"])
+            self.assertEqual([], [i for i in issues if i["code"] == "text_near_page_edge"])
+
+
+class VisualQaScriptDropScopeTests(unittest.TestCase):
+    def test_small_note_beside_label_is_not_a_relaxed_typst_subscript(self) -> None:
+        # An 8 pt note 4 pt after a 16 pt label, 1.2 pt (0.075 em) lower: inside Typst's #sub[] drop band,
+        # but a separate multi-word note, so every profile must still flag it as small text.
+        with tempfile.TemporaryDirectory() as tmp:
+            for profile, (w, h) in {
+                "article": (612.0, 792.0), "beamer": (455.24, 256.07), "touying": (TOUYING_W, TOUYING_H),
+            }.items():
+                with self.subTest(profile):
+                    pdf = Path(tmp) / f"{profile}.pdf"
+                    doc = pymupdf.open()
+                    page = doc.new_page(width=w, height=h)
+                    page.insert_text((60, 120), "Feed flow", fontsize=16)
+                    note_x = 60 + pymupdf.get_text_length("Feed flow", fontsize=16) + 4.0
+                    page.insert_text((note_x, 121.2), "tiny note", fontsize=8)
+                    doc.save(pdf)
+                    doc.close()
+                    out = Path(tmp) / f"qa-{profile}"
+                    run_qa_cli(str(pdf), "--profile", profile, "--output-dir", str(out), "--dpi", "72")
+                    issues = json.loads((out / "report.json").read_text())["issues"]
+                    self.assertIn("tiny note", [i.get("text") for i in issues if i["code"] == "small_text"], issues)
+
+
 def build_ligature_pdf(path: Path, content: bytes) -> None:
     """Write a PDF whose /fi and /fl glyphs map to two Unicode chars via ToUnicode, as LuaLaTeX emits them."""
     doc = pymupdf.open()
@@ -1390,6 +1489,8 @@ class VisualQaLigatureTests(unittest.TestCase):
             for name, line, expect_overlap in (
                 ("ligatures", body, False),
                 ("collision", "\\makebox[0pt][l]{Unified flowsheet}\\makebox[0pt][l]{offline baffle}", True),
+                # The kern pulls W back across the fi ligature's advance; the zero-width continuation must not hide it.
+                ("kern-into-ligature", "Unifi\\kern-0.65em Wide", True),
             ):
                 with self.subTest(name):
                     (Path(tmp) / f"{name}.tex").write_text(

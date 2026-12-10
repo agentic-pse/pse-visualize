@@ -339,50 +339,63 @@ def check_pdffonts(pdf_path: Path) -> tuple[list[str], list[str]]:
     return errors, rows
 
 
-def find_missing_glyphs(pdf_path: Path) -> tuple[list[dict[str, Any]], str | None]:
-    """Find .notdef / NUL / U+FFFD glyphs in compiled PDF text; return (findings, tool error).
+# Latin Modern Sans lacks U+2070-U+208B script digits/signs; Latin-1 ¹²³ render but mismatch #super[] metrics.
+RAW_SCRIPT_CHARS = re.compile("[⁰¹²³⁴-⁻₀-₋]")
+LM_SANS_MISSING_SCRIPTS = frozenset("⁰⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄₅₆₇₈₉₊₋")
 
-    PyMuPDF sees glyph id 0 (.notdef) directly; the `pdftotext` fallback only sees NUL or U+FFFD text.
+
+def find_missing_glyphs(
+    pdf_path: Path,
+) -> tuple[list[dict[str, Any]], str | None, str | None, dict[str, set[str]] | None]:
+    """Find .notdef / NUL / U+FFFD glyphs in compiled PDF text.
+
+    Returns (findings, tool error, glyph check mode, script fonts). PyMuPDF sees glyph id 0 (.notdef) directly
+    and maps each rendered raw sub/superscript to its font names; script fonts is None when that cannot be
+    known (any .notdef hides its character, and the `pdftotext` fallback drops .notdef glyphs entirely).
     """
     try:
         import pymupdf
     except ImportError:
         pymupdf = None
+    script_fonts: dict[str, set[str]] | None = None
     if pymupdf is not None:
+        mode = "pymupdf"
+        script_fonts = {}
+        pages_text = []
         with pymupdf.open(str(pdf_path)) as doc:
-            pages_text = [
-                "".join(
-                    "�" if c[1] == 0 or c[0] in (0, 0xFFFD) else chr(c[0])
-                    for trace in page.get_texttrace()
-                    for c in trace.get("chars") or ()
-                )
-                for page in doc
-            ]
+            for page in doc:
+                chars = []
+                for trace in page.get_texttrace():
+                    for c in trace.get("chars") or ():
+                        missing = c[1] == 0 or c[0] in (0, 0xFFFD)
+                        chars.append("\ufffd" if missing else chr(c[0]))
+                        if not missing and RAW_SCRIPT_CHARS.fullmatch(chr(c[0])):
+                            script_fonts.setdefault(chr(c[0]), set()).add(str(trace.get("font", "")))
+                pages_text.append("".join(chars))
+        if any("\ufffd" in text for text in pages_text):
+            script_fonts = None
     else:
+        mode = "pdftotext-fallback"
         pdftotext = shutil.which("pdftotext")
         if not pdftotext:
-            return [], "missing-glyph check needs PyMuPDF or 'pdftotext'; neither is available"
+            return [], "missing-glyph check needs PyMuPDF or 'pdftotext'; neither is available", None, None
         proc = subprocess.run(
             [pdftotext, "-enc", "UTF-8", str(pdf_path), "-"],
             capture_output=True, text=True, errors="replace", check=False,
         )
         if proc.returncode != 0:
-            return [], f"pdftotext failed ({(proc.stderr or proc.stdout).strip()})"
+            return [], f"pdftotext failed ({(proc.stderr or proc.stdout).strip()})", mode, None
         pages_text = proc.stdout.split("\f")
     findings: list[dict[str, Any]] = []
     for page_no, text in enumerate(pages_text, start=1):
-        for match in re.finditer("[\x00�]", text):
-            context = text[max(0, match.start() - 24) : match.end() + 24].replace("\x00", "�")
+        for match in re.finditer("[\x00\ufffd]", text):
+            context = text[max(0, match.start() - 24) : match.end() + 24].replace("\x00", "\ufffd")
             findings.append({"page": page_no, "context": " ".join(context.split())})
-    return findings, None
-
-
-# Latin Modern Sans lacks U+2070-U+208B script digits/signs; Latin-1 ¹²³ render but mismatch #super[] metrics.
-RAW_SCRIPT_CHARS = re.compile("[⁰¹²³⁴-⁻₀-₋]")
+    return findings, None, mode, script_fonts
 
 
 def _code_outside_comments(text: str) -> str:
-    """Blank `//` and `/* */` comments (keeping strings, columns and newlines) in Typst source."""
+    """Blank Typst `//` and nested `/* */` comments, keeping strings, raw blocks, URLs, columns and newlines."""
     out: list[str] = []
     i, n = 0, len(text)
     in_string = False
@@ -398,6 +411,22 @@ def _code_outside_comments(text: str) -> str:
         elif ch == '"':
             in_string = True
             out.append(ch)
+        elif ch == "`":
+            # Raw text is displayed verbatim: `//` and `/*` inside it are content, not comments.
+            ticks = len(text) - i - len(text[i:].lstrip("`"))
+            if ticks == 2:
+                end = i + 2
+            else:
+                fence = "`" * ticks if ticks >= 3 else "`"
+                end = text.find(fence, i + ticks)
+                end = n if end < 0 else end + len(fence)
+            out.append(text[i:end])
+            i = end
+            continue
+        elif (link := re.match(r"https?://[^\s\]]*", text[i:])) is not None:
+            out.append(link.group(0))
+            i += link.end()
+            continue
         elif text.startswith("//", i):
             end = text.find("\n", i)
             end = n if end < 0 else end
@@ -405,8 +434,16 @@ def _code_outside_comments(text: str) -> str:
             i = end
             continue
         elif text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            end = n if end < 0 else end + 2
+            depth, end = 0, i
+            while end < n:
+                if text.startswith("/*", end):
+                    depth, end = depth + 1, end + 2
+                elif text.startswith("*/", end):
+                    depth, end = depth - 1, end + 2
+                    if depth == 0:
+                        break
+                else:
+                    end += 1
             out.append("".join(c if c == "\n" else " " for c in text[i:end]))
             i = end
             continue
@@ -695,10 +732,23 @@ def main(argv: list[str] | None = None) -> int:
 
     pages = pdf_page_count(pdf_path)
     font_errors, font_rows = check_pdffonts(pdf_path)
-    missing_glyphs, glyph_tool_error = find_missing_glyphs(pdf_path)
+    missing_glyphs, glyph_tool_error, glyph_mode, script_fonts = find_missing_glyphs(pdf_path)
     raw_scripts: list[dict[str, Any]] = []
     if any("LMSans" in row for row in font_rows):
         raw_scripts = find_raw_unicode_scripts(local_typst_sources(deps_path, source, project_root))
+        if script_fonts is not None:
+            # The PDF shows which font renders each script: drop source hits only ever set cleanly in other fonts.
+            raw_scripts = [
+                f for f in raw_scripts
+                if f["char"] not in script_fonts or any("LMSans" in name for name in script_fonts[f["char"]])
+            ]
+        if glyph_mode == "pdftotext-fallback":
+            # pdftotext drops .notdef glyphs, so infer them from authored characters Latin Modern Sans lacks.
+            missing_glyphs.extend(
+                {"source": f"{f['file']}:{f['line']}:{f['column']}", "context": f"raw {f['char']!r}"}
+                for f in raw_scripts
+                if f["char"] in LM_SANS_MISSING_SCRIPTS
+            )
 
     telemetry_data: list[dict[str, Any]] | None = None
     telemetry_errors: list[str] = []
@@ -735,7 +785,8 @@ def main(argv: list[str] | None = None) -> int:
     if glyph_tool_error:
         failures.append(glyph_tool_error)
     failures.extend(
-        f"missing glyph (blank .notdef/NUL) on {unit} {item['page']}: {item['context']!r}; "
+        f"missing glyph (blank .notdef/NUL) "
+        f"{'at ' + item['source'] if 'source' in item else f'on {unit} ' + str(item['page'])}: {item['context']!r}; "
         "use #sub[]/#super[] or a glyph the deck font contains"
         for item in missing_glyphs
     )
@@ -753,6 +804,7 @@ def main(argv: list[str] | None = None) -> int:
         "log": str(log_path),
         "telemetry": str(telemetry_path) if not args.poster and telemetry_path.is_file() else None,
         "fonts": {"count": len(font_rows), "errors": font_errors},
+        "glyph_check_mode": glyph_mode,
         "warnings": [w.to_dict() for w in warnings],
         "compile_errors": [],
         "findings": {

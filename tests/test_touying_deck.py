@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -167,8 +168,10 @@ class TouyingBuildDeckUnitTests(unittest.TestCase):
             doc.xref_set_key(page.xref, "Contents", f"{stream} 0 R")
             doc.save(pdf)
             doc.close()
-            findings, tool_error = self.mod.find_missing_glyphs(pdf)
+            findings, tool_error, mode, script_fonts = self.mod.find_missing_glyphs(pdf)
             self.assertIsNone(tool_error)
+            self.assertEqual("pymupdf", mode)
+            self.assertIsNone(script_fonts)  # a .notdef hides which character it dropped
             self.assertEqual([2], [f["page"] for f in findings])
             self.assertIn("Bulk CO\ufffd", findings[0]["context"])
 
@@ -197,8 +200,7 @@ class TouyingBuildDeckUnitTests(unittest.TestCase):
                     if exit_code:
                         self.assertEqual("error", report["status"])
                         self.assertIn("missing glyph", proc.stderr)
-                        if importlib.util.find_spec("pymupdf") is not None:  # pdftotext drops .notdef glyphs
-                            self.assertTrue(findings["missing_glyphs"])
+                        self.assertTrue(findings["missing_glyphs"])
                         self.assertEqual(["₂", "³"], [f["char"] for f in findings["raw_unicode_scripts"]])
                         self.assertIn(f"{name}.typ:3:", proc.stdout)
                         self.assertIn("#sub[2]", proc.stdout)
@@ -206,6 +208,75 @@ class TouyingBuildDeckUnitTests(unittest.TestCase):
                         self.assertEqual("ok", report["status"])
                         self.assertEqual([], findings["missing_glyphs"])
                         self.assertEqual([], findings["raw_unicode_scripts"])
+
+
+    def test_scanner_handles_nested_block_comments_and_raw_blocks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            deck = Path(tmp) / "deck.typ"
+            deck.write_text(
+                "/* outer /* inner CO₂ */ still outer Nm³ */\n"
+                "```\n// Nm³ is visible\n```\n"
+                "Inline `/* CH₄ */` raw and https://x.org/a CO₂\n",
+                encoding="utf-8",
+            )
+            findings = self.mod.find_raw_unicode_scripts([deck])
+            self.assertEqual(
+                [(3, 6, "³"), (5, 14, "₄"), (5, 46, "₂")],
+                [(f["line"], f["column"], f["char"]) for f in findings],
+            )
+
+    def _build(self, root: Path, name: str, body: str, *extra: str, hide_pymupdf: bool = False):
+        ps_build = self.mod.load_process_symbols_builder(BUILD_DECK, ROOT)
+        if ps_build.find_typst() is None or not ps_build.font_directories():
+            self.skipTest("Typst or Latin Modern fonts are unavailable")
+        (root / f"{name}.typ").write_text(
+            '#set page(width: 320pt, height: 120pt)\n#set text(font: "Latin Modern Sans", size: 15pt)\n' + body,
+            encoding="utf-8",
+        )
+        argv = ["--poster", "--root", str(root), *extra, str(root / f"{name}.typ"), str(root / f"out-{name}")]
+        if hide_pymupdf:
+            code = (
+                "import runpy, sys; sys.modules['pymupdf'] = None; "
+                f"sys.argv = {[str(BUILD_DECK), *argv]!r}; runpy.run_path({str(BUILD_DECK)!r}, run_name='__main__')"
+            )
+            cmd = [sys.executable, "-c", code]
+        else:
+            cmd = [sys.executable, str(BUILD_DECK), *argv]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        report = json.loads((root / f"out-{name}/{name}.diagnostics.json").read_text(encoding="utf-8"))
+        return proc, report
+
+    def test_pdftotext_fallback_fails_on_script_glyphs_latin_modern_sans_lacks(self) -> None:
+        if not shutil.which("pdftotext"):
+            self.skipTest("pdftotext is unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            proc, report = self._build(Path(tmp), "co2", "Capturing CO₂\n", hide_pymupdf=True)
+            self.assertEqual(1, proc.returncode, proc.stdout + proc.stderr)
+            self.assertEqual("error", report["status"])
+            self.assertEqual("pdftotext-fallback", report["glyph_check_mode"])
+            self.assertEqual(["raw '₂'"], [g["context"] for g in report["findings"]["missing_glyphs"]])
+            self.assertIn("co2.typ:3:13", proc.stderr)
+            # ¹²³ exist in Latin Modern Sans, so the fallback does not call them missing.
+            proc_ok, report_ok = self._build(Path(tmp), "nm3", "0.24 kWh/Nm³\n", hide_pymupdf=True)
+            self.assertEqual(0, proc_ok.returncode, proc_ok.stdout + proc_ok.stderr)
+            self.assertEqual([], report_ok["findings"]["missing_glyphs"])
+
+    def test_scripts_set_in_another_font_are_not_latin_modern_lint(self) -> None:
+        if importlib.util.find_spec("pymupdf") is None or not shutil.which("fc-match"):
+            self.skipTest("PyMuPDF or fc-match is unavailable")
+        dejavu = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans"], capture_output=True, text=True).stdout
+        if "DejaVuSans" not in dejavu:
+            self.skipTest("DejaVu Sans is unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            body = '#text(font: "DejaVu Sans")[CO₂ and Nm³]\n\nUnrelated Latin Modern body line.\n'
+            proc, report = self._build(Path(tmp), "mixed", body, "--font-path", str(Path(dejavu).parent))
+            self.assertEqual(0, proc.returncode, proc.stdout + proc.stderr)
+            self.assertEqual("pymupdf", report["glyph_check_mode"])
+            self.assertEqual([], report["findings"]["raw_unicode_scripts"])
+            # Negative control: the same characters set in Latin Modern Sans keep the lint (³) and fail (₂).
+            proc_lm, report_lm = self._build(Path(tmp), "lm", "CO₂ and Nm³\n")
+            self.assertEqual(1, proc_lm.returncode)
+            self.assertEqual(["₂", "³"], [f["char"] for f in report_lm["findings"]["raw_unicode_scripts"]])
 
 
 if __name__ == "__main__":

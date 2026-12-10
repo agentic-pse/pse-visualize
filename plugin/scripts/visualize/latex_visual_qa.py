@@ -1102,7 +1102,8 @@ def extract_page_record(page, page_num: int, pymupdf) -> dict:
             if not sub_groups:
                 sub_groups.append([ch])
                 continue
-            prev = sub_groups[-1][-1]
+            # Compare against the last real glyph: a zero-width ligature continuation would hide the ligature's advance.
+            prev = next((c for c in reversed(sub_groups[-1]) if c[1] != -1), sub_groups[-1][-1])
             p_orig = prev[2]
             c_orig = ch[2]
             # OpenType ligatures (fi, fl, ff, ffi, ffl) expand to extra glyph-less (gid -1) chars at the
@@ -1187,8 +1188,9 @@ def extract_page_record(page, page_num: int, pymupdf) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def detect_attached_scripts(spans: list[dict]) -> set[tuple[int, int]]:
+def detect_attached_scripts(spans: list[dict], profile_name: str = "article") -> set[tuple[int, int]]:
     """Return confirmed (script_id, base_id) pairs and mark attached script spans."""
+    typst_subs = profile_name == "touying"
     attached_pairs: set[tuple[int, int]] = set()
     for script in spans:
         text = script["text"].strip()
@@ -1216,13 +1218,23 @@ def detect_attached_scripts(spans: list[dict]) -> set[tuple[int, int]]:
             delta_n = s_orig_n - b_orig_n
             # Baseline-shifted up (superscript, delta_n < 0) or down (subscript, delta_n > 0).
             is_sup = -0.95 * base["size"] <= delta_n <= -0.15 * base["size"]
-            # Typst's synthesized #sub[] is 0.6 em with only ~0.07 em drop, so script-sized glyphs need less shift.
-            min_sub_drop = 0.05 if size_ratio <= 0.65 else 0.10
-            is_sub = min_sub_drop * base["size"] <= delta_n <= 0.65 * base["size"]
+            is_sub = 0.10 * base["size"] <= delta_n <= 0.65 * base["size"]
+            b_d0, b_d1 = _box_projection(base, s_ux, s_uy)
+            # Typst's synthesized #sub[] is 0.6 em with only ~0.07 em drop: accept it only for a short token
+            # set flush against its base, so a separate small note beside a label is still body text.
+            if (
+                typst_subs
+                and not (is_sup or is_sub)
+                and size_ratio <= 0.65
+                and 0.05 * base["size"] <= delta_n < 0.10 * base["size"]
+                and len(text) <= 4
+                and " " not in text
+                and abs(s_d0 - b_d1) <= 0.12 * base["size"]
+            ):
+                is_sub = True
             if not (is_sup or is_sub):
                 continue
 
-            b_d0, b_d1 = _box_projection(base, s_ux, s_uy)
             # Attaches near base's trailing edge (or leading edge for prescript).
             near_right = -0.35 * base["size"] <= (s_d0 - b_d1) <= 0.35 * base["size"]
             near_left = -0.35 * base["size"] <= (b_d0 - s_d1) <= 0.35 * base["size"]
@@ -1378,9 +1390,22 @@ def _find_header_banner(page: dict) -> dict | None:
 
 
 def _mark_banner_header(page: dict) -> None:
-    """Keep the banner title as audience text; mark banner text right of it (section tag) as chrome."""
+    """Keep the banner title as audience text; mark banner text right of it (section tag) and the footer strip as chrome."""
     banner = page["banner"]
     rot = page["rot_tuple"]
+    # A banner slide reserves the bottom 6% for its footer (body margin ends above it), so footer labels are chrome
+    # even on a single-slide render where repetition cannot identify them.
+    footer_top = 0.94 * page["rendered_height"]
+    footer = [ln for ln in page["lines"] if _vis_box(ln, rot)["y0"] >= footer_top]
+    for ln in footer:
+        ln["is_chrome"] = True
+        ln["chrome_band"] = "bottom"
+        for span in ln["spans"]:
+            span["is_chrome"] = True
+    if footer:
+        footer_edge = min(_vis_box(ln, rot)["y0"] for ln in footer)
+        prior = page.get("chrome_bottom_edge")
+        page["chrome_bottom_edge"] = footer_edge if prior is None else min(prior, footer_edge)
     inside = [(ln, _vis_box(ln, rot)) for ln in page["lines"] if _box_inside(_vis_box(ln, rot), banner)]
     if inside:
         _title_ln, title_vis = max(inside, key=lambda item: (item[0]["size"], -item[1]["x0"]))
@@ -2364,6 +2389,7 @@ def _infer_slide_title(page: dict) -> tuple[dict | None, str]:
             "text": " ".join(ln["text"] for ln in title_lines),
             "x0": first_orig[0],
             "baseline_y": first_orig[1],
+            "center_y": 0.5 * (first_vb["y0"] + last_vb["y1"]),
             "size": first_ln["size"],
             "line_ids": {ln["id"] for ln in title_lines},
             "page": page["page"],
@@ -2417,6 +2443,17 @@ def _detect_cover_slide(
     if later_sizes and largest["size"] > 1.18 * _median(later_sizes):
         return True
     return False
+
+
+def _is_bannerless_bookend(page: dict) -> bool:
+    """True for a banner-deck cover or section divider: no header banner and its largest text sits below the top 22%."""
+    if page.get("banner") is not None:
+        return False
+    audience = [ln for ln in page["lines"] if not ln["is_chrome"]]
+    if not audience:
+        return True
+    largest = max(audience, key=lambda ln: ln["size"])
+    return _vis_box(largest, page["rot_tuple"])["y0"] > 0.22 * page["rendered_height"]
 
 
 def inspect_deck(
@@ -2514,7 +2551,7 @@ def inspect_deck(
                             "visual_evidence": ev,
                         }
                     )
-            elif not is_cover and word_count > 0:
+            elif not is_cover and not (uses_banner and _is_bannerless_bookend(page)) and word_count > 0:
                 issues.append(
                     {
                         "severity": "warning",
@@ -2529,8 +2566,11 @@ def inspect_deck(
 
         if not is_cover and title is not None:
             # Banner decks compare only banner titles; cover and section-divider slides have no banner.
-            if not uses_banner or page.get("banner") is not None:
-                comparable_titles.append({**title, "scale": scale})
+            # The banner centers 1- and 2-line titles vertically, so compare the title block center, not the first baseline.
+            if not uses_banner:
+                comparable_titles.append({**title, "align_y": title["baseline_y"], "scale": scale})
+            elif page.get("banner") is not None:
+                comparable_titles.append({**title, "align_y": title["center_y"], "scale": scale})
             # G6: Period-ending slide title (allow ellipsis '...').
             stripped = title["text"].rstrip()
             if stripped.endswith(".") and not stripped.endswith("..."):
@@ -2601,7 +2641,7 @@ def inspect_deck(
                 cand
                 for cand in comparable_titles
                 if abs(cand["x0"] - anchor["x0"]) <= tol
-                and abs(cand["baseline_y"] - anchor["baseline_y"]) <= tol
+                and abs(cand["align_y"] - anchor["align_y"]) <= tol
             ]
             if len(cluster) > len(best_cluster) or (
                 len(cluster) == len(best_cluster)
@@ -2611,11 +2651,11 @@ def inspect_deck(
                 best_cluster = cluster
 
         ref_x = _median([c["x0"] for c in best_cluster])
-        ref_y = _median([c["baseline_y"] for c in best_cluster])
+        ref_y = _median([c["align_y"] for c in best_cluster])
         for cand in comparable_titles:
             tol = 2.0 * cand["scale"]
             dx = cand["x0"] - ref_x
-            dy = cand["baseline_y"] - ref_y
+            dy = cand["align_y"] - ref_y
             if abs(dx) > tol or abs(dy) > tol:
                 issues.append(
                     {
@@ -3556,7 +3596,7 @@ def main(argv: list[str] | None = None) -> int:
 
             issues: list[dict] = []
             for record in page_records:
-                attached_pairs = detect_attached_scripts(record["spans"])
+                attached_pairs = detect_attached_scripts(record["spans"], arguments.profile)
                 issues.extend(inspect_page_text_and_edges(record, arguments.profile, attached_pairs))
                 issues.extend(inspect_graphic_clearance(record, arguments.profile))
                 issues.extend(inspect_font_size_floors(record, arguments.profile))

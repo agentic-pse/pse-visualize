@@ -635,12 +635,31 @@ Body text.
         import pymupdf
 
         styles_dir = ROOT / "plugin/assets/visualize/project/matplotlib"
-        # A customized manuscript base must not shrink deck typography.
+        spec = importlib.util.spec_from_file_location("pse_plots_beamer", ROOT / "plugin/assets/visualize/pse_plots.py")
+        pse_plots = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pse_plots)
+        for preset, overlay in (("article", None), ("beamer", "pse-beamer.mplstyle"),
+                                ("deck", "pse-deck.mplstyle"), ("serif", "pse-serif.mplstyle")):
+            names = [path.name for path in pse_plots.style_paths(styles_dir, preset)]
+            self.assertEqual(["pse.mplstyle", *([overlay] if overlay else [])], names)
+        with self.assertRaises(ValueError):
+            pse_plots.style_paths(styles_dir, "poster")
+
+        # Beamer \textwidth from deck-header.tex: 16 cm 16:9 frame minus its left and right text margins.
+        header = (ROOT / "plugin/assets/visualize/project/beamer/deck-header.tex").read_text(encoding="utf-8")
+        margins = [float(m) for m in re.findall(r"text margin (?:left|right)=([0-9.]+)cm", header)]
+        self.assertEqual(2, len(margins))
+        textwidth_cm = 16.0 - sum(margins)
+        self.assertAlmostEqual(14.5, textwidth_cm)
+
+        # A customized project base (copied pse.mplstyle with journal sizes) must not shrink deck typography.
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
-            journal = out / "journal.mplstyle"
-            journal.write_text("font.size: 7\nxtick.labelsize: 6\nytick.labelsize: 6\naxes.labelsize: 7\n")
-            with plt.style.context([styles_dir / "pse.mplstyle", journal, styles_dir / "pse-beamer.mplstyle"]):
+            project_styles = out / "styles"
+            shutil.copytree(styles_dir, project_styles)
+            with (project_styles / "pse.mplstyle").open("a", encoding="utf-8") as base_style:
+                base_style.write("\nfont.size: 7\nxtick.labelsize: 6\nytick.labelsize: 6\naxes.labelsize: 7\n")
+            with plt.style.context(pse_plots.style_paths(project_styles, "beamer")):
                 self.assertEqual("#0072b2", plt.rcParams["axes.prop_cycle"].by_key()["color"][0].lower())
                 fig, ax = plt.subplots()
                 try:
@@ -657,10 +676,11 @@ Body text.
 
             with pymupdf.open(pdf) as doc:
                 page = doc[0]
-                # 14 cm Beamer 16:9 \textwidth (398.34 TeX pt = 396.85 bp) by a 6 cm slot: placed 1:1.
-                self.assertAlmostEqual(14.0, page.rect.width / 72.0 * 2.54, delta=0.05)
+                # Figure width equals \textwidth (14.5 cm = 411.02 bp) to 0.01 cm, so width=\textwidth scales by
+                # 1.000 and 10 pt labels stay 10 pt on the slide; the slot is 6 cm tall.
+                self.assertAlmostEqual(textwidth_cm, page.rect.width / 72.0 * 2.54, delta=0.01)
                 self.assertAlmostEqual(6.0, page.rect.height / 72.0 * 2.54, delta=0.05)
-                self.assertLessEqual(page.rect.width, 396.85)
+                placement_scale = (textwidth_cm / 2.54 * 72.0) / page.rect.width
                 fonts = page.get_fonts(full=True)
                 self.assertTrue(fonts)
                 self.assertTrue(all(font[1] == "ttf" and font[2] != "Type3" for font in fonts), fonts)
@@ -671,7 +691,7 @@ Body text.
                     for span in line["spans"]
                 }
             self.assertEqual(10.0, sizes["Absorber height (m)"])
-            self.assertEqual(10.0, sizes["Loading (mol/mol)"])
+            self.assertEqual(10.0, round(sizes["Loading (mol/mol)"] * placement_scale, 1))
             self.assertEqual(9.0, sizes["Case 1"])
             self.assertEqual(9.0, sizes["0.0"])
 
@@ -712,10 +732,11 @@ Body text.
                 "spec = importlib.util.spec_from_file_location('pse_plots_cold', sys.argv[1])\n"
                 "mod = importlib.util.module_from_spec(spec)\n"
                 "spec.loader.exec_module(mod)\n"
+                "mod.style_paths(sys.argv[2], 'beamer')\n"
                 "assert 'matplotlib' not in sys.modules, 'matplotlib imported on cold load'\n"
             )
             cold_run = subprocess.run(
-                [sys.executable, "-c", cold_probe, str(helper_path)],
+                [sys.executable, "-c", cold_probe, str(helper_path), str(styles_dir)],
                 env=cold_env, capture_output=True, text=True,
             )
             self.assertEqual(0, cold_run.returncode, cold_run.stdout + cold_run.stderr)
