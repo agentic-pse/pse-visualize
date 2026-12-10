@@ -7,7 +7,7 @@ metadata:
   pse-tags: "quarto-pipeline"
   pse-routing:
     direct: [rendering-guide, quarto-execution]
-    conditional: [latex-layout-and-qa, scientific-writing, latex-figures, slide-decks, tutorials-and-notebooks]
+    conditional: [operating-model, latex-layout-and-qa, scientific-writing, latex-figures, slide-decks, tutorials-and-notebooks]
 ---
 
 # Quarto document manager
@@ -29,7 +29,7 @@ The plugin's `assets/visualize/project/quarto/render.sh` renders HTML by default
 Pass `--to pdf` for a configured PDF view. Verify the selected outputs from
 the populated sources.
 
-For presentation views, follow [slide-decks](../../references/visualize/slide-decks.md) for deck defaults and the delivery check.
+For presentation views, follow [slide-decks](../../references/visualize/slide-decks.md) for deck defaults and the delivery check. When authoring a new presentation view or structurally revising one, apply the [Story and Structure Gate](../../references/workflow/operating-model.md#story-and-structure-gate) first; render-only invocations skip it and render directly without executing the model.
 For a selected `.pptx` presentation view, build with the project's own route (including its reference deck and finishing scripts when configured) and inspect and validate the rendered file as [slide-decks](../../references/visualize/slide-decks.md) describes, with whatever `.pptx` tooling the host has.
 
 Render each selected format from the same source revision and compare values,

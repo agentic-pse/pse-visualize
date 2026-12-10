@@ -17,10 +17,9 @@ Read first: [rendering-guide](../../references/visualize/rendering-guide.md),
 shared library guide [process-symbols README](../../assets/visualize/process-symbols/README.md).
 
 Inherit core scientific, numerical, project, and language decisions. For
-manuscript or deck figures, activate
+manuscript or deck figures, activate the
 [standing-decision protocol](../../references/workflow/manuscript-review.md#standing-editorial-decisions)
-before editing, and check reader-facing identifiers against
-[reader-facing identifiers](../../references/workflow/manuscript-review.md#reader-facing-identifiers).
+before editing and at handoff.
 For diagrams in tutorials or executable notebooks, follow
 [tutorials-and-notebooks](../../references/visualize/tutorials-and-notebooks.md).
 

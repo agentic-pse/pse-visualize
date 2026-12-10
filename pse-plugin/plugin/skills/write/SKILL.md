@@ -29,7 +29,9 @@ and the applicable standing editorial decisions.
 For manuscripts, follow [structure review](../../references/workflow/manuscript-review.md#manuscript-structure-review)
 and use the [story-spine triggers](../../references/workflow/manuscript-review.md#story-spine-read)
 to select reviews for revisions, including the [subtraction and emphasis pass](../../references/workflow/manuscript-review.md#subtraction-and-emphasis-pass)
-after several rounds. Optionally, before drafting titles or section structure or running a referee-style review, apply
+after several rounds. When drafting or structurally revising a deck, or planning
+a new or substantially reorganized [technical or analysis report](../../references/workflow/scientific-writing.md#technical-and-analysis-reports),
+follow the [Story and Structure Gate](../../references/workflow/operating-model.md#story-and-structure-gate). Optionally, before drafting titles or section structure or running a referee-style review, apply
 [journal-idiom calibration](../../references/workflow/manuscript-review.md#journal-idiom-calibration).
 Before substantive manuscript work, run the
 [framing and currency check](../../references/workflow/manuscript-review.md#framing-and-currency-check) and report its warnings.

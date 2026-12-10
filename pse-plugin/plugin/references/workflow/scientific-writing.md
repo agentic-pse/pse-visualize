@@ -110,6 +110,17 @@ This is **IMRaD as four questions** (Gastel and Day 2022; Sollaci and Pereira 20
 
 Verify the target journal's live official author instructions and current `.cls`/`.sty` files at submission time rather than guessing or relying on cached or stale templates. Record the guide URL, template version, and access date in `docs/pse/writing/STYLE.md`. Keep publisher class files untouched and check whether arXiv or journal upload requires compiled `.bbl` files or a specific TeX engine.
 
+## Technical and analysis reports
+
+**Decision-first report structure:** internal and decision-facing engineering reports answer the decision before presenting supporting detail, instead of forcing a journal IMRaD sequence. Organize them in four sections:
+
+1. **Executive answer:** state the decision, principal finding, and operational or design consequence up front.
+2. **Decision bounds:** state the scope, governing assumptions, comparison basis, limits of validity, and uncertainty.
+3. **Supporting comparisons:** present the evaluated alternatives or reference case, the evidence displays, and a concise method and interpretation for each comparison.
+4. **Action and traceability:** state the recommended decision or next action, with pointers to the retained evidence and detailed methods.
+
+Apply the [evidence guard](#evidence-guard) and [data, code, and software provenance](#data-code-and-software) rules throughout. Keep this skeleton for internal and decision-facing reports; archival papers follow [Structure](#structure).
+
 ## Skeletons by paper type
 
 Start from the skeleton shared by published papers of the same type and venue:

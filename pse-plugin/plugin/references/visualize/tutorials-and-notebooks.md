@@ -61,6 +61,23 @@ companion manuscript and deck. Hand-edited copies drift. Running the notebook
 is an explicit model run; rendering it as a document follows the
 [Quarto execution boundary](quarto-execution.md).
 
+**Standalone HTML for team sharing.** Export saved notebook outputs without
+re-executing cells, preserving the notebook's Markdown, code, and output
+sequence. For native JupyterLab appearance, run:
+
+```bash
+jupyter nbconvert --to html --template lab --embed-images notebook.ipynb
+```
+
+When mathematics, widgets, or loaded assets require network access (such as
+remote MathJax or CDN scripts), replace interactive displays with approved
+static alternatives and render through the project's Quarto route with
+`--to html --no-execute -M embed-resources:true -M html-math-method:mathml`.
+Confirm that a copied HTML file opens on its own offline with the expected
+figures, tables, equations, and claim limits. Share that file for reading
+alongside a source link or the `.ipynb` file when requested; plain reference
+hyperlinks may still point out to the web.
+
 **Cloud-notebook bootstrap.** Make the first cell set up a fresh runtime
 without replacing or breaking the running kernel. On Google Colab:
 

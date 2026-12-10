@@ -1,0 +1,62 @@
+% Four-frame synthetic starter demonstrating PSE Tier 1 slide-deck defaults.
+% Copy beside deck-header.tex and build with:
+%   latexmk -lualatex -halt-on-error worked-deck.tex
+\documentclass[aspectratio=169]{beamer}
+\input{deck-header.tex}
+\usepackage{booktabs}
+
+\title{Feed-effluent heat recovery for a steady catalytic reactor}
+\author{Process Systems Engineering Example}
+\date{}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+\begin{frame}{Which exchanger area lowers total annual cost}
+  \textbf{Evaluating a 40\,m$^2$ versus 65\,m$^2$ shell-and-tube exchanger on one steady operating basis.}
+
+  \vspace{0.6em}
+  \begin{itemize}
+    \item \textbf{Question:} does added heat-transfer area save enough fired-heater fuel to offset higher capital cost?
+    \item \textbf{Operating basis:} synthetic steady feed at 12\,kg/s, reactor inlet 520\,K, and 8000\,h/yr on-stream.
+    \item \textbf{Scope:} fixed shell-side pressure drop below 35\,kPa and constant overall heat-transfer coefficient.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Expanded area cuts fired-heater duty by 22\%}
+  \textbf{Increasing area from 40\,m$^2$ to 65\,m$^2$ lowers total annual cost by 13\%.}
+
+  \vspace{0.6em}
+  \begin{table}
+    \centering
+    {\small
+    \begin{tabular}{lrrrrr}
+      \toprule
+      Option & Area & Duty & Fuel & Capital & Total \\
+             & (m$^2$) & (MW) & (kUSD/yr) & (kUSD/yr) & (kUSD/yr) \\
+      \midrule
+      Baseline & 40 & 2.40 & 276 & 42 & 318 \\
+      Expanded & 65 & 1.87 & 215 & 63 & 278 \\
+      \bottomrule
+    \end{tabular}}
+  \end{table}
+
+  \vspace{0.4em}
+  {\small Basis: synthetic fuel-input duty at 4.0\,USD/GJ, 8000\,h/yr (115.2\,kUSD/MW-yr), 10\,yr amortization, clean fouling.}
+\end{frame}
+
+\begin{frame}{Adopt the expanded exchanger within steady feed bounds}
+  \textbf{Select the 65\,m$^2$ design when fuel savings exceed the 21\,kUSD/yr capital increase.}
+
+  \vspace{0.6em}
+  \begin{itemize}
+    \item \textbf{Decision:} the 65\,m$^2$ exchanger saves 40\,kUSD/yr on the stated basis, subject to the assumed 35\,kPa shell-side pressure-drop limit.
+    \item \textbf{Approximate break-even:} from the 0.53\,MW duty reduction, added capital breaks even near 1.4\,USD/GJ at 8000\,h/yr (or near 2800\,h/yr at 4.0\,USD/GJ).
+    \item \textbf{Validity bounds:} holds for steady single-phase flow and clean-surface fouling; transient startup is excluded.
+  \end{itemize}
+\end{frame}
+
+\end{document}
