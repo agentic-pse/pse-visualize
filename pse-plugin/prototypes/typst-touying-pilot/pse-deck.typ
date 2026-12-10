@@ -17,24 +17,38 @@
 #let pse-bg = rgb("#FFFFFF")
 
 // --- Plain-text extraction for word counting & diagnostics ---
+#let _seq-func = [].func()
+#let _space-func = [ ].func()
+#let _block-funcs = (block, par, heading, list.item, enum.item, grid.cell, table.cell, align, pad, rect, box)
+
 #let content-to-text(it) = {
   if it == none { return "" }
   if type(it) == str { return it }
   if type(it) != content { return str(it) }
   let fn = it.func()
   let fields = it.fields()
+  if fn == _space-func or fn == linebreak or fn == parbreak { return " " }
   if fn == sub or fn == super {
     return content-to-text(fields.at("body", default: none))
   }
   if fn == smartquote { return "\"" }
   if "text" in fields { return fields.text }
-  if "body" in fields { return content-to-text(fields.body) }
   if "children" in fields {
-    return fields.children.map(content-to-text).join("")
+    if fn == _seq-func {
+      return fields.children.map(content-to-text).join("")
+    }
+    return " " + fields.children.map(content-to-text).join(" ") + " "
   }
-  if "child" in fields { return content-to-text(fields.child) }
-  if fn == [ ].func() { return " " }
-  if fn == linebreak or fn == parbreak { return " " }
+  if "body" in fields {
+    let inner = content-to-text(fields.body)
+    if fn in _block-funcs { return " " + inner + " " }
+    return inner
+  }
+  if "child" in fields {
+    let inner = content-to-text(fields.child)
+    if fn in _block-funcs { return " " + inner + " " }
+    return inner
+  }
   ""
 }
 
@@ -210,6 +224,15 @@
     ),
     config,
   )
+  let inner = {
+    text(size: 28pt, weight: "bold", fill: white)[#title]
+    v(12pt)
+    line(length: 35%, stroke: 2.5pt + pse-blue)
+    if subtitle != none {
+      v(12pt)
+      text(size: 16pt, fill: rgb("#D2DDE2"))[#subtitle]
+    }
+  }
   let body = {
     context [
       #metadata((
@@ -223,14 +246,21 @@
         within_budget: words <= 80,
       )) <pse-slide-meta>
     ]
-    align(horizon + left, {
-      text(size: 28pt, weight: "bold", fill: white)[#title]
-      v(12pt)
-      line(length: 35%, stroke: 2.5pt + pse-blue)
-      if subtitle != none {
-        v(12pt)
-        text(size: 16pt, fill: rgb("#D2DDE2"))[#subtitle]
-      }
+    layout(avail => context {
+      let sz = measure(width: avail.width, inner)
+      let overflow = sz.height - avail.height
+      assert(
+        sz.height <= avail.height,
+        message: "Section divider overflow on \"" + title-str + "\": content height "
+          + str(calc.round(sz.height.pt(), digits: 1)) + "pt exceeds available "
+          + str(calc.round(avail.height.pt(), digits: 1)) + "pt by "
+          + str(calc.round(overflow.pt(), digits: 1)) + "pt. Shorten section title or subtitle to fit on one slide.",
+      )
+      block(
+        width: 100%,
+        height: avail.height,
+        align(horizon + left, inner),
+      )
     })
   }
   touying-slide(self: slide-self, body)
@@ -240,7 +270,7 @@
   title: "",
   takeaway: none,
   section: none,
-  has-visual: true,
+  has-visual: false,
   word-budget: 80,
   word-count-override: none,
   config: (:),
@@ -261,16 +291,42 @@
       height: 52pt,
       fill: pse-slate,
       stroke: (bottom: 2.5pt + pse-blue),
-      inset: (x: 34pt, y: 0pt),
-      align(horizon, grid(
-        columns: (1fr, auto),
-        column-gutter: 12pt,
-        align: (std.left + horizon, std.right + horizon),
-        text(size: 19pt, weight: "bold", fill: white)[#title],
-        if section != none {
+      inset: (x: 34pt, y: 4pt),
+      layout(avail => context {
+        let sec-content = if section != none {
           text(size: 11pt, fill: rgb("#C6D4DB"))[#section]
-        },
-      )),
+        }
+        let sec-w = if sec-content != none { measure(sec-content).width + 12pt } else { 0pt }
+        let title-avail-w = avail.width - sec-w
+        let title-content = {
+          set par(leading: 0.25em)
+          text(size: 19pt, weight: "bold", fill: white)[#title]
+        }
+        assert(
+          title-avail-w > 0pt,
+          message: "Slide header overflow on \"" + title-str + "\": section label leaves no width for title.",
+        )
+        let title-sz = measure(width: title-avail-w, title-content)
+        let overflow = title-sz.height - avail.height
+        assert(
+          title-sz.height <= avail.height,
+          message: "Slide header overflow on \"" + title-str + "\": header height "
+            + str(calc.round(title-sz.height.pt(), digits: 1)) + "pt exceeds available "
+            + str(calc.round(avail.height.pt(), digits: 1)) + "pt by "
+            + str(calc.round(overflow.pt(), digits: 1)) + "pt. Shorten the slide title to <= 2 lines.",
+        )
+        block(
+          width: 100%,
+          height: avail.height,
+          align(horizon, grid(
+            columns: (1fr, auto),
+            column-gutter: 12pt,
+            align: (std.left + horizon, std.right + horizon),
+            title-content,
+            sec-content,
+          )),
+        )
+      }),
     )
   }
 
