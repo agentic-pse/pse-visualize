@@ -408,10 +408,10 @@ class FlatLayoutTests(unittest.TestCase):
 
     def test_upgrade_retires_moved_skills_without_touching_sibling_org_plugins(self):
         self.install("--packs", ALWAYS_PACKS[0])
-        retired_name = "pse-plot" if PLUGIN_NAME == "pse" else f"{PLUGIN_NAME}-retiredplot"
-        retired_dir = self.target / retired_name
-        retired_dir.mkdir(parents=True)
-        (retired_dir / "SKILL.md").write_text("retired pre-split skill\n", encoding="utf-8")
+        custom_name = f"{PLUGIN_NAME}-custom"
+        custom_dir = self.target / custom_name
+        custom_dir.mkdir(parents=True)
+        (custom_dir / "SKILL.md").write_text("hand-authored custom skill\n", encoding="utf-8")
 
         coinstalled_name = "pse-visualize-plot" if PLUGIN_NAME != "pse-visualize" else "pse-sources-cite"
         coinstalled_dir = self.target / coinstalled_name
@@ -420,13 +420,23 @@ class FlatLayoutTests(unittest.TestCase):
 
         manifest_path = self.target / SHARED_DIR / MANIFEST_NAME
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest["skills"] = [*manifest["skills"], "plot" if PLUGIN_NAME == "pse" else "retiredplot"]
-        manifest["managed_dirs"] = [*manifest["managed_dirs"], retired_name, coinstalled_name]
+        extra_managed = [custom_name, coinstalled_name]
+        retired_dir = None
+        if PLUGIN_NAME == "pse":
+            retired_dir = self.target / "pse-plot"
+            retired_dir.mkdir(parents=True)
+            (retired_dir / "SKILL.md").write_text("retired pre-split skill\n", encoding="utf-8")
+            manifest["skills"] = [*manifest["skills"], "plot"]
+            extra_managed.insert(0, "pse-plot")
+        manifest["managed_dirs"] = [*manifest["managed_dirs"], *extra_managed]
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
         upgraded = self.install("--packs", ALWAYS_PACKS[0])
-        self.assertIn(retired_name, upgraded.stdout)
-        self.assertFalse(retired_dir.exists())
+        if retired_dir is not None:
+            self.assertIn("pse-plot", upgraded.stdout)
+            self.assertFalse(retired_dir.exists())
+        self.assertTrue((custom_dir / "SKILL.md").is_file())
+        self.assertEqual("hand-authored custom skill\n", (custom_dir / "SKILL.md").read_text(encoding="utf-8"))
         self.assertTrue((coinstalled_dir / "SKILL.md").is_file())
         self.assertEqual("co-installed sibling skill\n", (coinstalled_dir / "SKILL.md").read_text(encoding="utf-8"))
 

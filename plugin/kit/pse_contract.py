@@ -156,7 +156,7 @@ def _find_bib_entry_end(text: str, open_pos: int, open_ch: str, close_ch: str) -
             elif ch == '"' and brace_in_quotes == 0:
                 in_quotes = False
         else:
-            if ch == '"':
+            if ch == '"' and depth == 1:
                 in_quotes = True
             elif ch == open_ch:
                 depth += 1

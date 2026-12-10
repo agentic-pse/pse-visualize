@@ -457,14 +457,18 @@ def stage_flat(staging: Path, skills: list[str], extra_assets: dict[str, list[st
     (shared / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
+RETIRED_PSE_SKILLS = (
+    "plot", "tikz", "flowsheet", "latex", "quarto", "beamer", "touying",
+    "write", "prose", "zotero", "digitize",
+)
+
+
 def managed_name_pattern(all_skills: list[str] | None = None) -> re.Pattern[str]:
-    del all_skills
-    siblings = [
-        re.escape(other) for other in ORG_PLUGIN_NAMES
-        if other != PLUGIN_NAME and other.startswith(f"{PLUGIN_NAME}-")
-    ]
-    guard = rf"(?!(?:{'|'.join(siblings)})(?:$|-))" if siblings else ""
-    return re.compile(rf"^{guard}{re.escape(PLUGIN_NAME)}-[a-z0-9][a-z0-9-]*$")
+    names = ["shared", *(all_skills or ())]
+    if PLUGIN_NAME == "pse":
+        names.extend(RETIRED_PSE_SKILLS)
+    alternatives = "|".join(re.escape(name) for name in dict.fromkeys(names))
+    return re.compile(rf"^{re.escape(PLUGIN_NAME)}-(?:{alternatives})$")
 
 
 def read_manifest(target: str, all_skills: list[str], force: bool) -> list[str] | None:

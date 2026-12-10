@@ -160,6 +160,7 @@ def claude_copies(
             continue
 
         installed = {scope_key(entry): entry for entry in entries if entry.get("id") == plugin_id}
+        refreshed_entries: dict[tuple[str, str], dict] = {}
         for (scope, project_path), entry in installed.items():
             project = Path(project_path or ROOT)
             if not project.is_dir():
@@ -167,14 +168,16 @@ def claude_copies(
                 continue
             if refresh:
                 run(home, "update", plugin_id, "--scope", scope, cwd=project)
+                latest = {scope_key(item): item for item in json.loads(run(home, "list")) if item.get("id") == plugin_id}
+                entry = latest.get((scope, project_path), entry)
+            refreshed_entries[(scope, project_path)] = entry
             verify(entry, home)
         for profile in profiles:
-            for (scope, project_path), entry in installed.items():
-                if Path(project_path or ROOT).is_dir():
-                    report.append({
-                        "configDir": str(profile), "scope": scope, "installPath": entry["installPath"],
-                        "enabled": claude_enabled(profile, entry), "matchesSource": True,
-                    })
+            for (scope, project_path), entry in refreshed_entries.items():
+                report.append({
+                    "configDir": str(profile), "scope": scope, "installPath": entry["installPath"],
+                    "enabled": claude_enabled(profile, entry), "matchesSource": True,
+                })
     return report
 
 
