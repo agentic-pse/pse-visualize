@@ -778,6 +778,18 @@ Body text.
                 finally:
                     plt.close(fig)
 
+            # Shared-x multi-panel tornado: endpoint markers stay unclipped even if a sibling bar pins x-limit.
+            fig, (ax_t, ax_s) = plt.subplots(2, 1, sharex=True, figsize=(6.0, 4.0))
+            try:
+                pse_plots.tornado(ax_t, cases=[("Widest", 44.0, 54.0)], baseline=50.0)
+                ax_s.barh(0, 10.0, left=44.0)
+                fig.canvas.draw()
+                endpoint_lines = [line for line in ax_t.get_lines() if line.get_marker() in ("o", "s")]
+                self.assertEqual(2, len(endpoint_lines))
+                self.assertTrue(all(not line.get_clip_on() for line in endpoint_lines))
+            finally:
+                plt.close(fig)
+
             # 3. Gallery pages: 5 panels in 2x2 grid -> 2 pages, 4 visible then 1 visible + 3 hidden.
             drawn: list[str] = []
             items = ["P1", "P2", "P3", "P4", "P5"]
@@ -836,6 +848,23 @@ Body text.
                         pse_plots.benchmark_comparison(ax, [("Inverted", 2.0, 2.3, 1.8)])
                 finally:
                     plt.close(fig)
+
+            # Wide dynamic-range log-axis interval must preserve exact 1e-12 lower bound without cancellation.
+            fig, ax = plt.subplots(figsize=(6.0, 2.5))
+            try:
+                ax.set_xscale("log")
+                pse_plots.benchmark_comparison(ax, cases=[("Wide", 1e-9, 1e-12, 1e5)])
+                fig.canvas.draw()
+                segs = ax.collections[0].get_segments()
+                self.assertEqual(1, len(segs))
+                self.assertEqual(1e-12, float(segs[0][0, 0]))
+                self.assertEqual(1e5, float(segs[0][1, 0]))
+                cap_lines = [line for line in ax.get_lines() if line.get_marker() == "|"]
+                self.assertEqual(2, len(cap_lines))
+                self.assertEqual(1e-12, float(cap_lines[0].get_xdata()[0]))
+                self.assertEqual(1e5, float(cap_lines[1].get_xdata()[0]))
+            finally:
+                plt.close(fig)
 
 
 if __name__ == "__main__":

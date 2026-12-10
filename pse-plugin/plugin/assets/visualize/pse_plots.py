@@ -250,6 +250,7 @@ def tornado(
         color=_TOTAL_COLOR,
         markerfacecolor=_TOTAL_COLOR,
         markeredgecolor=_TOTAL_COLOR,
+        clip_on=False,
         label="Low case",
         zorder=4,
     )
@@ -262,6 +263,7 @@ def tornado(
         markerfacecolor="white",
         markeredgecolor=_INCREASE_COLOR,
         markeredgewidth=1.4,
+        clip_on=False,
         label="High case",
         zorder=4,
     )
@@ -313,8 +315,8 @@ def benchmark_comparison(
     labels: list[str] = []
     values: list[float] = []
     interval_indices: list[int] = []
-    interval_mids: list[float] = []
-    interval_halves: list[float] = []
+    interval_lows: list[float] = []
+    interval_highs: list[float] = []
 
     for idx, (label, value, lower, upper) in enumerate(cases):
         if not isinstance(label, str) or not label.strip():
@@ -327,10 +329,9 @@ def benchmark_comparison(
             hi = _check_finite(upper, f"upper bound for {label}")
             if lo > hi:
                 raise ValueError(f"benchmark interval for {label!r} requires lower <= upper, got ({lo}, {hi})")
-            half = 0.5 * (hi - lo)
             interval_indices.append(idx)
-            interval_mids.append(lo + half)
-            interval_halves.append(half)
+            interval_lows.append(lo)
+            interval_highs.append(hi)
         labels.append(label)
         values.append(val)
 
@@ -343,15 +344,25 @@ def benchmark_comparison(
         ax.axvline(ref_num, color=_REFERENCE_COLOR, linestyle="--", linewidth=1.3, label=ref_label, zorder=2)
 
     if interval_indices:
-        ax.errorbar(
-            interval_mids,
+        # Draw exact [lo, hi] segments and caps directly to avoid midpoint cancellation on wide log ranges.
+        ax.hlines(
             interval_indices,
-            xerr=interval_halves,
-            fmt="none",
-            ecolor=_TOTAL_COLOR,
-            capsize=3,
+            interval_lows,
+            interval_highs,
+            colors=_TOTAL_COLOR,
+            linewidth=1.2,
             zorder=2.5,
         )
+        for cap_xs in (interval_lows, interval_highs):
+            ax.plot(
+                cap_xs,
+                interval_indices,
+                linestyle="None",
+                marker="|",
+                markersize=6,
+                color=_TOTAL_COLOR,
+                zorder=2.5,
+            )
     ax.plot(
         values,
         y_positions,
