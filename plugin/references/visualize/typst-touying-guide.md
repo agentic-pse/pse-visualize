@@ -107,8 +107,10 @@ mismatch, missing or failing `pdffonts`, any Type 3 font, or any missing glyph
 slides, `results` slides missing a visual, and, when Latin Modern Sans is
 embedded, raw Unicode sub/superscripts in the entry and local imported `.typ`
 files (excluding `vendor/`) with `file:line:column` and the `#sub[]`/`#super[]`
-fix. Without PyMuPDF the missing-glyph check falls back to `pdftotext`, which
-drops `.notdef` glyphs, so the source check is then the only warning.
+fix. Without PyMuPDF the check falls back to `pdftotext`, which drops `.notdef`
+glyphs and infers missing Latin Modern Sans scripts from unextracted source
+literals; install `pymupdf-lite` for exact per-glyph `.notdef` inspection
+(including mixed-font variable reuse).
 
 Check deck PDFs with `--profile touying`: its font floors (12 pt body, 10 pt
 figure labels) are calibrated to the 841.89 × 473.56 pt canvas and 15 pt
