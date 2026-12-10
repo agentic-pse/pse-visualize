@@ -263,7 +263,7 @@ class FlatLayoutTests(unittest.TestCase):
             self.assertTrue((shared / relative).is_file(), relative)
         self.assertFalse((shared / "skills").exists())
         self.assertEqual([], list(self.target.rglob("__pycache__")))
-        self.assertEqual("flowsheet" in skills, (shared / "assets/visualize/process-symbols").is_dir())
+        self.assertEqual(bool({"flowsheet", "touying"} & skills), (shared / "assets/visualize/process-symbols").is_dir())
 
         uninstalled = {f"pse-{skill}" for skill in set(ALL_SKILLS) - skills}
         for skill in skills:
@@ -301,6 +301,10 @@ class FlatLayoutTests(unittest.TestCase):
         self.assert_flat_install(self.pack_skills() - {"research"} | {"plot"})
         self.install("--packs", "core", "--include-skills", "flowsheet")
         self.assert_flat_install(self.pack_skills() | {"flowsheet"})
+        self.install("--packs", "core", "--include-skills", "touying")
+        self.assert_flat_install(self.pack_skills() | {"touying"})
+        self.install("--packs", "core")
+        self.assert_flat_install(self.pack_skills())
 
     def test_invalid_selections_are_refused_before_writing(self):
         for args in (

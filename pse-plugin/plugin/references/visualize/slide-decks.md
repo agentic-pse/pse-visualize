@@ -1,17 +1,19 @@
 # Scientific slide decks
 
-Use these defaults for Beamer, Quarto presentations, PowerPoint, one-slide
-posters, and graphical abstracts. Follow the deck section of the project's
-`STYLE.md` first, then this reference, then any generic presentation guidance
-the host provides. The project theme sets type sizes. Use generic PowerPoint
-palette, dark/light contrast, visual motif, and title-rule guidance only when
-neither a project theme nor a brand template exists. PowerPoint file
+Use these defaults for Beamer, Typst/Touying, Quarto presentations, PowerPoint,
+one-slide posters, and graphical abstracts. Follow the deck section of the
+project's `STYLE.md` first, then this reference, then any generic presentation
+guidance the host provides. The project theme sets type sizes. Use generic
+PowerPoint palette, dark/light contrast, visual motif, and title-rule guidance
+only when neither a project theme nor a brand template exists. PowerPoint file
 validation, font substitutions, and generators belong to whatever `.pptx`
 tooling the host has installed; PSE requires none.
 
-Use an existing project Beamer theme. Otherwise copy the
+Use an existing project Beamer or Typst theme. Otherwise copy either the
 [16:9 Moloch starter](../../assets/visualize/project/beamer/deck-header.tex)
-and the four-frame [worked deck starter](../../assets/visualize/project/beamer/worked-deck.tex)
+and four-frame [worked Beamer starter](../../assets/visualize/project/beamer/worked-deck.tex),
+or the Typst/Touying 16:9 deck and 48×36 in poster starters under
+`assets/visualize/project/touying/` (see [typst-touying-guide](typst-touying-guide.md)),
 once into the project and maintain those copies. Follow the
 [standing editorial decision protocol](../workflow/manuscript-review.md#standing-editorial-decisions)
 before editing and at handoff.
@@ -129,11 +131,12 @@ for build freshness, logs, and pins, and
 rendered-PDF geometry, fonts, and automated overlap diagnostics. Apply these
 content and cross-format checks to every delivery format:
 
-1. **Render the delivered file to one image per slide.** For Beamer and Quarto
-   PDFs, follow the
+1. **Render the delivered file to one image per slide.** For Beamer, Typst/Touying,
+   and Quarto PDFs, follow the
    [LaTeX release sequence](latex-layout-and-qa.md#release-sequence) with
-   `--profile beamer` and an explicit `--output-dir` for color/grayscale images
-   and overlap diagnostics. For PowerPoint, convert the delivered `.pptx` to
+   `--profile beamer` (`--profile standalone` for a one-page Typst poster) and
+   an explicit `--output-dir` for color/grayscale images and overlap diagnostics.
+   For PowerPoint, convert the delivered `.pptx` to
    PDF (for example `soffice --headless --convert-to pdf deck.pptx`), run the
    same release-sequence command on that PDF, and verify notes as Tier 3
    requires. For Quarto revealjs, export to PDF first and confirm it represents

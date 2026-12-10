@@ -25,6 +25,12 @@ import zipfile
 PINNED_VERSION = "0.15.1"
 MINIMUM_VERSION = (0, 15)
 FONTS = ("lmroman10-regular.otf", "latinmodern-math.otf")
+DECK_FONTS = (
+    "lmroman10-regular.otf",
+    "lmsans10-regular.otf",
+    "lmmono10-regular.otf",
+    "latinmodern-math.otf",
+)
 # (sys.platform, machine) -> (release target, SHA-256 of its archive); keep in step with build.sh.
 RELEASES = {
     ("linux", "x86_64"): ("x86_64-unknown-linux-musl",
@@ -103,13 +109,13 @@ def download_pinned() -> str:
     return str(destination)
 
 
-def font_directories() -> list[str]:
-    """Directories holding Latin Modern, as far as kpsewhich can find both fonts."""
+def font_directories(fonts: tuple[str, ...] = FONTS) -> list[str]:
+    """Directories holding the requested Latin Modern fonts, as far as kpsewhich finds them all."""
     kpsewhich = shutil.which("kpsewhich")
     if not kpsewhich:
         return []
     found = []
-    for font in FONTS:
+    for font in fonts:
         result = subprocess.run([kpsewhich, font], capture_output=True, text=True, check=False)
         if result.returncode != 0 or not result.stdout.strip():
             return []
