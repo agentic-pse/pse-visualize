@@ -25,8 +25,8 @@ source, geometry, copyable TeX recipes, and rendering rules.
 | `tikz` / `pgfplots` | LaTeX-native geometry, meshes, equations, trees, equivalent circuits, and table-driven plots. |
 | Python / Matplotlib | Statistical, dense, or specialized plots from retained values. |
 
-Use `pse:flowsheet` for PFDs, BFDs, and unit-model diagrams; use `pse:tikz` for
-LaTeX-native diagrams or table-driven PGFPlots figures; use `pse:plot` to select
+Use `pse-visualize:flowsheet` for PFDs, BFDs, and unit-model diagrams; use `pse-visualize:tikz` for
+LaTeX-native diagrams or table-driven PGFPlots figures; use `pse-visualize:plot` to select
 the backend when the user asks for a figure without specifying one. Consult each
 external tool's linked documentation for package-specific installation and
 syntax.

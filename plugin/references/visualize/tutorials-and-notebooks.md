@@ -18,8 +18,7 @@ optimization, so each rung starts from a state the reader has seen work. Build
 unit by unit and add property and reaction models where each unit first needs
 them. Source every numeric input and say whether each quantity is fixed or
 variable, because a reader cannot adapt unexplained values or specifications.
-The workflow reference owns [degrees of freedom](../workflow/flowsheets.md#degrees-of-freedom)
-and [staged initialization](../workflow/flowsheets.md#solving-and-diagnosis).
+Confirm zero degrees of freedom before a square solve and initialize unit by unit; route nonconverging or over-specified solves to `pse:diagnose` when installed (otherwise inspect residual equations and active variable bounds directly).
 
 **Single-problem scope.** Each tutorial solves and optimizes one chosen system.
 Put site or feedstock screening, solvent or material selection, and parameter
@@ -105,4 +104,4 @@ tutorial, have a reader who has seen none of its development work through it
 from the first cell, using only what is delivered. Fix each stall, unexplained
 value, and failed cell in the tutorial itself; authors cannot see what their
 own memory supplies. For a companion manuscript, also use its
-[fresh-reader test](../workflow/manuscript-checkpoint.md#fresh-reader-test).
+[fresh-reader test](manuscript-checkpoint.md#fresh-reader-test).

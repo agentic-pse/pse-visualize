@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "packs": {
+    "figures": {
+      "label": "Figures",
+      "description": "Python figures, LaTeX-native TikZ/PGFPlots diagrams, and Typst process flowsheets.",
+      "default": "always",
+      "skills": ["plot", "tikz", "flowsheet"]
+    },
+    "documents": {
+      "label": "Documents and writing",
+      "description": "Scientific writing, prose inspection, LaTeX manuscripts, and Quarto views.",
+      "default": "opt-in",
+      "skills": ["write", "prose", "latex", "quarto"]
+    },
+    "slides": {
+      "label": "Slides and posters",
+      "description": "Beamer and Typst/Touying presentations and conference posters.",
+      "default": "opt-in",
+      "skills": ["beamer", "touying"]
+    }
+  },
+  "extra_assets": {
+    "flowsheet": ["assets/visualize/process-symbols"],
+    "touying": ["assets/visualize/process-symbols"]
+  }
+}

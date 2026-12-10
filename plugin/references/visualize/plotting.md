@@ -37,8 +37,7 @@ purpose, numerical fidelity, and layout as separate decisions.
 
 When curves coincide, establish whether this is a supported finding, inadequate
 resolution/encoding, or an unexplained numerical result. Preserve retained
-values and diagnostic evidence. Route unexplained results to `pse:diagnose` and
-missing justified model evaluations to `pse:analyze`. Deleting a view never
+values and diagnostic evidence. Route unexplained results to `pse:diagnose` when installed and missing justified model evaluations to `pse:analyze` when installed (otherwise report the unresolved discrepancy and missing evaluations directly). Deleting a view never
 resolves its unexplained result.
 
 ## Series semantics
@@ -91,7 +90,7 @@ Label every axis with the quantity and unit in the venue's form, such as
 $T/\mathrm{K}$ or $T$ (K), and keep one form throughout; a symbol used on an
 axis is defined in the caption. Continuous fields use
 perceptually uniform, ordered colour maps readable in grayscale (Crameri et al.
-2020; [sources](../workflow/literature-sources.md)). Use linear axes by default, and use log or symlog only when multiplicative behavior, orders of magnitude, or signed dynamic range makes the linear view misleading. Keep legends, grids, annotations, and significant digits purposeful.
+2020; [sources](literature-sources.md)). Use linear axes by default, and use log or symlog only when multiplicative behavior, orders of magnitude, or signed dynamic range makes the linear view misleading. Keep legends, grids, annotations, and significant digits purposeful.
 
 ## Matplotlib style and sizing
 
@@ -222,7 +221,7 @@ marker shapes, dashes, legend entries, units, uncertainty, and the main
 comparisons remain readable, with no clipping or overlap. Convert the rendered
 image to grayscale; Matplotlib’s grayscale style changes the encodings being
 tested and cannot substitute for this check. Repair layout or encoding and
-rerender as needed; unresolved scientific meaning returns to `pse:diagnose`.
+rerender as needed; unresolved scientific meaning returns to `pse:diagnose` when installed (otherwise report the unresolved discrepancy directly).
 Report size, output, and check result in the existing handoff. An automated draw
 or PNG existence check is not visual acceptance.
 

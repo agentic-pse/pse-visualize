@@ -1,6 +1,6 @@
 # Manuscript review and editorial rules
 
-This reference owns editorial decisions, prose inspection, and the revision-round reviews. On-request trims follow the [late-stage audits](manuscript-audits.md); submission checks follow the [manuscript checkpoint](manuscript-checkpoint.md); citation files follow the [bibliography snapshot](../sources/bibliography.md).
+This reference owns editorial decisions, prose inspection, and the revision-round reviews. On-request trims follow the [late-stage audits](manuscript-audits.md); submission checks follow the [manuscript checkpoint](manuscript-checkpoint.md); citation files follow the [bibliography snapshot](../../kit/CONTRACT.md#bibliography).
 
 ## Standing editorial decisions
 
@@ -16,7 +16,7 @@ Sources: manuscript/*.tex; figures/plot.py
 | manuscript/*.tex; figures/plot.py | Approved scientific labels: `F2`; `A1` | Dated explicit owner approval, meaning and source |
 ```
 
-Rows can cover precision, exclusions, audience, and the main-text/supplement split. For target-journal requirements from the [venue package](#manuscript-structure-review), use the guide link and access date as authority. For other decisions, record explicit owner directions and preserve exact meaning (decimal places and significant digits differ); cite a link or retain the date and a short exact owner quotation. Never promote agent or reviewer suggestions, or choices inferred from the draft, into owner policy. Routine editorial choices do not broaden [decision records](scientific-projects.md#decision-records); `evidence.md` owns scientific evidence, not editorial preferences. Put story order in the task's accepted plan ([manuscript structure review](#manuscript-structure-review)), not in `STYLE.md`.
+Rows can cover precision, exclusions, audience, and the main-text/supplement split. For target-journal requirements from the [venue package](#manuscript-structure-review), use the guide link and access date as authority. For other decisions, record explicit owner directions and preserve exact meaning (decimal places and significant digits differ); cite a link or retain the date and a short exact owner quotation. Never promote agent or reviewer suggestions, or choices inferred from the draft, into owner policy. Routine editorial choices do not broaden [decision records](../../kit/CONTRACT.md#records); `evidence.md` owns scientific evidence, not editorial preferences. Put story order in the task's accepted plan ([manuscript structure review](#manuscript-structure-review)), not in `STYLE.md`.
 
 When the owner gives a standing editorial direction to any stage, make it a `STYLE.md` row before applying it. Before editing, Write, Plot, Flowsheet, Beamer, and renderers editing document sources or associated figures load both project-wide choices and the applicable document record. A later explicit owner correction replaces only the active scoped row with its new authority; Git retains history. Conflicting or ambiguous directions require a scoped owner decision without re-asking settled choices. Expose any conflict with scientific support, attribution, or required limitations; editorial preferences cannot remove those obligations. Build-only invocations read applicable decisions without inventing or rewriting them. At handoff, apply the [reader-facing identifier check](#reader-facing-identifiers) and [editorial compliance check](#editorial-compliance) to the edited sources, figures, and decks.
 
@@ -24,7 +24,7 @@ Prose and Review remain read-only: read and check the applicable record and retu
 
 ## Project prose authorities
 
-Keep terminology preferences out of [standing editorial decisions](#standing-editorial-decisions). Deterministic project avoid rules live only in the `## Prose avoid rules` table that `check_prose.py` reads ([scientific project records](scientific-projects.md)). Apply plugin-wide and scoped prose checks, citations, structure, and the selected document profile when a scientific document is prepared.
+Keep terminology preferences out of [standing editorial decisions](#standing-editorial-decisions). Deterministic project avoid rules live only in the `## Prose avoid rules` table that `check_prose.py` reads ([shared project records](../../kit/CONTRACT.md#records)). Apply plugin-wide and scoped prose checks, citations, structure, and the selected document profile when a scientific document is prepared.
 
 ## Framing and currency check
 
@@ -68,7 +68,7 @@ Run:
 python3 <plugin>/kit/check_prose.py --root <project> [--config <personal.toml>] [--claims] <sources>
 ```
 
-where `<plugin>` is the directory holding `skills/`, on explicit sources including manuscript files, figure scripts, and deck `.tex`/`.pptx` files. Use the printed reference for each advisory. The CLI follows literal `\input` and `\include` commands; name separate supplements as scan inputs. The same channel carries code-style print forms ([numbers in print](scientific-writing.md#equations-quantities-and-units)) and roundoff-scale detail ([fitness for purpose](numerical-testing.md#fitness-for-purpose)). Advisories never change CLI exit status or block the Stop hook; terminology violations still do. Because the Stop hook scans only files changed in the session and may miss script-generated outputs, run the explicit scan before delivery.
+where `<plugin>` is the directory holding `skills/`, on explicit sources including manuscript files, figure scripts, and deck `.tex`/`.pptx` files. Use the printed reference for each advisory. The CLI follows literal `\input` and `\include` commands; name separate supplements as scan inputs. The same channel carries code-style print forms ([numbers in print](scientific-writing.md#equations-quantities-and-units)) and roundoff-scale detail ([fitness for purpose](../../kit/CONTRACT.md#fitness-for-purpose)). Advisories never change CLI exit status or block the Stop hook; terminology violations still do. Because the Stop hook scans only files changed in the session and may miss script-generated outputs, run the explicit scan before delivery.
 
 The scan opens with an **Editorial Health Summary** when it finds repeated qualifiers, caveat endings by section, unanchored paragraphs (with `--claims`), internal residue (identifiers, slugs, meta-commentary, and hand-set formulas), or long raw tables in a supplement. Read it first; the individual advisories follow with their locations. Names set as inline code, or called a command or script, document the software and are not reported as slugs. Funding, acknowledgment, availability, and similar back matter closes no argument, so its endings are not reported.
 
@@ -102,7 +102,7 @@ The accountable lead checks each proposal (citation keys exist in the bibliograp
 
 ### After the rewrite
 
-Two independent reviewers work in parallel. The science-support reviewer applies Review's Result lens to every displayed number and cited claim against retained files and cited sources, providing exact replacement text, and checks [manuscript reference coverage](manuscript-checkpoint.md#manuscript-reference-coverage), [comparison reconciliation](manuscript-checkpoint.md#comparison-reconciliation), [methods reproducibility](scientific-writing.md#methods-reproducibility), [equations, quantities, and units](scientific-writing.md#equations-quantities-and-units), and [data, code, and software](scientific-writing.md#data-code-and-software). The reader-story reviewer uses `pse:prose` for the [final manuscript checkpoint](manuscript-checkpoint.md#final-manuscript-checkpoint) and checks the abstract and paragraph placement. Write applies supported corrections, giving science support precedence in a conflict, then follows the [verification read](#routine-corrections).
+Two independent reviewers work in parallel. The science-support reviewer applies Review's Result lens to every displayed number and cited claim against retained files and cited sources, providing exact replacement text, and checks [manuscript reference coverage](manuscript-checkpoint.md#manuscript-reference-coverage), [comparison reconciliation](manuscript-checkpoint.md#comparison-reconciliation), [methods reproducibility](scientific-writing.md#methods-reproducibility), [equations, quantities, and units](scientific-writing.md#equations-quantities-and-units), and [data, code, and software](scientific-writing.md#data-code-and-software). The reader-story reviewer uses `pse-visualize:prose` for the [final manuscript checkpoint](manuscript-checkpoint.md#final-manuscript-checkpoint) and checks the abstract and paragraph placement. Write applies supported corrections, giving science support precedence in a conflict, then follows the [verification read](#routine-corrections).
 
 ## Story-spine read
 
@@ -137,8 +137,26 @@ Grade a readability-and-proportion row in the referee brief against the [measure
 
 ### Materiality of manuscript findings
 
-**A finding must change something a reader relies on:** [fitness for purpose](numerical-testing.md#fitness-for-purpose) applies to review findings as it does to numbers. A finding justifies **Revise**, or a required correction, only if it changes scientific truth, reproducibility, a claim boundary, or reader comprehension, and it says which. Omit other points, such as preferred wording, or list them once as non-blocking. A reviewer rewarded for finding something always finds something, so without this bar a mature manuscript never finishes.
+**A finding must change something a reader relies on:** [fitness for purpose](../../kit/CONTRACT.md#fitness-for-purpose) applies to review findings as it does to numbers. A finding justifies **Revise**, or a required correction, only if it changes scientific truth, reproducibility, a claim boundary, or reader comprehension, and it says which. Omit other points, such as preferred wording, or list them once as non-blocking. A reviewer rewarded for finding something always finds something, so without this bar a mature manuscript never finishes.
 
 **Bound once, then trust the bound:** do not recommend a defensive qualifier that repeats a scope boundary already stated cleanly in Methods or Scope. Ask for a local restatement only when the claim, read in place, would be false without it, and name the misreading.
 
 When no material finding remains, return the clean verdict, **Supported** or `PSE prose is clear.`, with any non-blocking notes after it. A clean verdict on a strong paper is a complete review.
+
+## Writing retrospective
+
+When a requested session retrospective examines manuscript, report, or deck drafting and revision, `pse-visualize:write` or `pse-visualize:prose` identifies missed [writing principles](scientific-writing.md), [structure or story-spine triggers](#story-spine-read) that did not fire, and gaps in [`STYLE.md` coverage](#standing-editorial-decisions). Trace every candidate to a concrete moment in the session, prefer deterministic checks or scoped `STYLE.md` rows over extra steering prose, and change nothing until the author picks a fix. Route claim-support or numerical gaps to `pse:review` or `pse:audit` when installed (otherwise inspect retained evidence and [`analyses/authority.json`](../../kit/CONTRACT.md#analysis-authority) directly).
+
+## Terms
+
+**Manuscript**:
+An author-controlled raw-LaTeX or Quarto article that selects supported results and presents one continuous scientific argument from abstract through conclusion.
+
+**Story-spine read**:
+Tracing each promised question from the Introduction to its answer in the Results headings and displays, in order, and reconciling that story with the abstract and Conclusions ([#story-spine-read](#story-spine-read)).
+
+**Final checkpoint**:
+The pre-submission inspection binding editorial compliance, claim and reference coverage, visual QA, and `pse-visualize:prose` cohesion review to one source revision ([manuscript-checkpoint](manuscript-checkpoint.md#final-manuscript-checkpoint)).
+
+**Plotting**:
+Rendering a figure from retained values and explicit visual semantics ([plotting](plotting.md)); it is not the numerical analysis that generated those values.

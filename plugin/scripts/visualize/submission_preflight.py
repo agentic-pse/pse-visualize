@@ -24,8 +24,7 @@ from pse_contract import (  # noqa: E402
 
 
 DEFAULT_MAX_MB = 10.0
-
-SYNC_BIBLIOGRAPHY = Path(__file__).resolve().parents[1] / "sources/sync_bibliography.py"
+SYNC_BIBLIOGRAPHY_HINT = "scripts/sources/sync_bibliography.py"
 
 BIB_CMD_RE = re.compile(r"\\(?:bibliography|addbibresource|printbibliography)\b")
 INCLUDE_CMD_RE = re.compile(
@@ -536,7 +535,6 @@ def _bibliography_findings(root_dir: Path, bib_source: Path | None) -> list[Pref
         targets.append((bundle_bib, "references.bib"))
 
     findings: list[PreflightFinding] = []
-    sync_script = str(SYNC_BIBLIOGRAPHY) if SYNC_BIBLIOGRAPHY.is_file() else "scripts/sources/sync_bibliography.py"
     for destination, rel_path in targets:
         try:
             current = bibliography_is_current(source, destination)
@@ -548,11 +546,11 @@ def _bibliography_findings(root_dir: Path, bib_source: Path | None) -> list[Pref
             break
         if current:
             continue
-        command = shlex.join(["python3", sync_script, str(source), str(destination)])
+        command = shlex.join(["python3", SYNC_BIBLIOGRAPHY_HINT, str(source), str(destination)])
         findings.append(PreflightFinding(
             severity="error", code="bibliography_stale", path=rel_path, line=None,
             message=(f"snapshot is missing or differs from the Better BibTeX export {source}; "
-                     f"refresh through the approved pse:zotero route: {command}"),
+                     f"refresh via pse-sources:cite or pse-sources:zotero when installed (or {command})"),
         ))
     return findings
 

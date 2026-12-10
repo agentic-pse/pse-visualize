@@ -7,7 +7,7 @@ metadata:
   pse-tags: "matplotlib, latex-toolbox"
   pse-routing:
     direct: [rendering-guide, plotting]
-    conditional: [analysis-sets, latex-figures, manuscript-review, slide-decks, tutorials-and-notebooks]
+    conditional: ["CONTRACT", latex-figures, manuscript-review, slide-decks, tutorials-and-notebooks]
 ---
 
 # Plotting tool
@@ -24,7 +24,7 @@ Inherit core scientific, numerical,
 project, and language decisions. Activate [latex-figures](../../references/visualize/latex-figures.md) only for a
 document-native backend.
 
-For manuscript/deck figures, activate [standing-decision protocol](../../references/workflow/manuscript-review.md#standing-editorial-decisions)
+For manuscript/deck figures, activate [standing-decision protocol](../../references/visualize/manuscript-review.md#standing-editorial-decisions)
 before editing and at handoff, including capture of new owner directions. Unrelated
 exploratory plots do not load manuscript rules.
 For deck figures, use [slide-decks](../../references/visualize/slide-decks.md) to check the figure in the composed slide.
@@ -33,7 +33,7 @@ For tutorial or notebook figures, follow
 
 Name the question, intended use, units, data authority, and series roles.
 A deliverable figure reads data through `current` keys resolved from
-[`analyses/authority.json`](../../references/workflow/analysis-sets.md#analysis-authority); an exploratory plot may read an explicit
+[`analyses/authority.json`](../../kit/CONTRACT.md#analysis-authority); an exploratory plot may read an explicit
 `.pse-runs/` path. Add a comparison limit only when a named authority supplies
 one. Follow [series semantics](../../references/visualize/plotting.md#series-semantics)
 and [chart selection](../../references/visualize/plotting.md#chart-selection) for
@@ -51,4 +51,4 @@ Apply that reference’s distinct-comparison and intended-size/grayscale checks.
 
 Return the figure, actual comparison, visible disagreement, limitation, and
 checks to the invoking stage. An unexplained disagreement or unsupported curve
-returns to `pse:analyze` or `pse:diagnose`.
+returns to `pse:analyze` or `pse:diagnose` when installed (otherwise report the discrepancy and retained data locator directly).

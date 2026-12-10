@@ -1,10 +1,10 @@
 # Typst and Touying presentation guide
 
-Use this reference with `pse:touying` for native Typst (`.typ`) slide decks and
-48×36 in conference posters. Native `.typ` presentations (`pse:touying`) are
-separate from Quarto: use `pse:touying` for Typst slides and posters,
-`pse:quarto` for multi-format HTML and PDF reports or notebooks, and
-`pse:beamer` for `.tex`-parity venues. Story order, word budgets, single-source
+Use this reference with `pse-visualize:touying` for native Typst (`.typ`) slide decks and
+48×36 in conference posters. Native `.typ` presentations (`pse-visualize:touying`) are
+separate from Quarto: use `pse-visualize:touying` for Typst slides and posters,
+`pse-visualize:quarto` for multi-format HTML and PDF reports or notebooks, and
+`pse-visualize:beamer` for `.tex`-parity venues. Story order, word budgets, single-source
 figures, and release delivery belong to [slide-decks](slide-decks.md) and
 [rendering-guide](rendering-guide.md).
 

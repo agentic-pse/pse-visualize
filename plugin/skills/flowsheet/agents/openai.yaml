@@ -1,4 +1,4 @@
 interface:
   display_name: "PSE: Rendering — Flowsheet"
   short_description: "Draw process flowsheets and unit diagrams in Typst"
-  default_prompt: "Use $pse:flowsheet to draw a process flowsheet or unit-model diagram with Typst and CeTZ."
+  default_prompt: "Use $pse-visualize:flowsheet to draw a process flowsheet or unit-model diagram with Typst and CeTZ."

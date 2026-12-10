@@ -1,0 +1,90 @@
+name: Validate PSE Visualize plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Ensure ripgrep is installed
+        run: |
+          if ! command -v rg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ripgrep
+          fi
+
+      - name: Install validation dependencies
+        run: python -m pip install --upgrade pip -r requirements-validation.txt
+
+      - name: Install rendering tools and build process-symbols gallery
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-pictures fonts-lmodern poppler-utils mupdf-tools
+          python -m pip install matplotlib
+          # The process-symbols build installs its pinned, digest-checked Typst; build in a copy.
+          cp -r plugin/assets/visualize/process-symbols "$RUNNER_TEMP/process-symbols"
+          cd "$RUNNER_TEMP/process-symbols" && bash scripts/build.sh gallery.typ
+
+      - name: Check public hygiene
+        run: .github/check-public-hygiene.sh
+
+      - name: Run PSE Visualize validation
+        env:
+          PSE_VALIDATION_PYTHON: python3
+        run: ./scripts/validate.sh
+
+      - name: Run isolated installation tests
+        run: python -m unittest discover -s tests/integration -p 'test_installation.py' -v
+
+      - name: Run rendering checks
+        run: python -m unittest discover -s tests/integration -p 'test_rendering.py' -v
+
+  windows-validate:
+    runs-on: windows-latest
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Report readiness
+        run: python plugin/scripts/visualize/check_readiness.py --json
+
+      - name: Check the figure builder starts
+        run: python plugin/assets/visualize/process-symbols/scripts/build.py --help
+
+      - name: Install flat packs and verify selective process-symbols exclusion
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = "$env:RUNNER_TEMP\pse-visualize-flat"
+          python install.py --layout flat --packs figures --exclude-skills flowsheet --target $target
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($path in "pse-visualize-plot\SKILL.md", "pse-visualize-shared") {
+            if (-not (Test-Path "$target\$path")) { throw "missing from flat install: $path" }
+          }
+          if (Test-Path "$target\pse-visualize-shared\assets\visualize\process-symbols") { throw "process-symbols installed without flowsheet or touying" }
+          python "$target\pse-visualize-shared\scripts\visualize\check_readiness.py" --json
+
+      - name: Run cross-platform tests
+        run: python -m unittest tests/test_readiness.py tests/test_install_script.py -v

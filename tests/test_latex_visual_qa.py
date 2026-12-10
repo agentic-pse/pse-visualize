@@ -17,7 +17,7 @@ import pymupdf
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "plugin/scripts/visualize/latex_visual_qa.py"
-READINESS_SCRIPT = ROOT / "plugin/scripts/workflow/check_readiness.py"
+READINESS_SCRIPT = ROOT / "plugin/scripts/visualize/check_readiness.py"
 FIXTURES = ROOT / "tests/fixtures/latex-visual-qa"
 BEAMER_W = 16.0 * 72.0 / 2.54  # 453.5433 pt (16 cm)
 BEAMER_H = 9.0 * 72.0 / 2.54   # 255.1181 pt (9 cm)

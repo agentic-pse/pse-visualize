@@ -15,7 +15,7 @@ and four-frame [worked Beamer starter](../../assets/visualize/project/beamer/wor
 or the Typst/Touying 16:9 deck and 48×36 in poster starters under
 `assets/visualize/project/touying/` (see [typst-touying-guide](typst-touying-guide.md)),
 once into the project and maintain those copies. Follow the
-[standing editorial decision protocol](../workflow/manuscript-review.md#standing-editorial-decisions)
+[standing editorial decision protocol](manuscript-review.md#standing-editorial-decisions)
 before editing and at handoff.
 
 For routine draft edits, read this preamble and Tier 1. Activate Tier 2 for
@@ -59,7 +59,7 @@ for delivery.
 **Story and Structure Gate.** Before drafting a new deck or structurally
 revising one, complete the upfront interview and get explicit Story Spine
 approval under the
-[Story and Structure Gate](../workflow/operating-model.md#story-and-structure-gate).
+[Story and Structure Gate](story-gate.md#story-and-structure-gate).
 
 **Narrative progression.** Move the spine from engineering background and why the
 question matters, through the main question and sub-questions in order, to

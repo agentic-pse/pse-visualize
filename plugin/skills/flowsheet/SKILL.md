@@ -20,7 +20,7 @@ check [backend selection](../../references/visualize/latex-figures.md#choose-the
 
 Inherit core scientific, numerical, project, and language decisions. For
 manuscript or deck figures, activate the
-[standing-decision protocol](../../references/workflow/manuscript-review.md#standing-editorial-decisions)
+[standing-decision protocol](../../references/visualize/manuscript-review.md#standing-editorial-decisions)
 before editing and at handoff.
 For diagrams in tutorials or executable notebooks, follow
 [tutorials-and-notebooks](../../references/visualize/tutorials-and-notebooks.md).

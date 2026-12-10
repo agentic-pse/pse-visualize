@@ -14,12 +14,12 @@ Follow a publisher or university venue template wherever it specifies class, fon
 | Quantities and units | `siunitx` | One notation for values, units, uncertainty, ranges, and aligned numeric columns. No manual unit typography. |
 | Chemical formulas | `mhchem` (`\ce{}`) | Use `chemmacros` only when its wider chemistry model is required; keep one syntax. |
 | Tables | `booktabs`, `siunitx`, `threeparttable` | Add `longtable`, `pdflscape`, or `tabularray` only when required; never mix competing table stacks. |
-| Citations | Venue BibTeX snapshot; otherwise `csquotes` + `biblatex` with Biber | Keep the committed snapshot at `docs/pse/latex/references.bib` ([bibliography snapshot](../sources/bibliography.md)). |
+| Citations | Venue BibTeX snapshot; otherwise `csquotes` + `biblatex` with Biber | Keep the committed snapshot at `docs/pse/latex/references.bib` ([bibliography snapshot](../../kit/CONTRACT.md#bibliography)). |
 | Cross-references | `xurl`, then `hyperref`, `bookmark`, `cleveref` | Load in that order near the end of the preamble unless class-owned. |
 | Figures and floats | `graphicx`, `xcolor`, `placeins` (`\FloatBarrier`) | Use `\FloatBarrier` at semantic boundaries instead of forcing `[H]`. |
-| Process flowsheets | `pse:flowsheet` (Typst + CeTZ `process-symbols`) | Compile to vector PDF and embed via `graphicx`. Do not start new process flowsheets in `chemplants` or `chempid`. |
-| Simple native schematics and PGFPlots | `pse:tikz` (`latex-figures.md`) | Core TikZ libraries: `arrows.meta`, `positioning`, `calc`, `fit`, `backgrounds`; `tikz-ext` (`ext.positioning-plus`, `ext.paths.ortho`), `tikzmark`; PGFPlots `groupplots`, `fillbetween`, `ternary`. Set explicit PGFPlots `compat`. |
-| Data-rich plots | `pse:plot` (`plotting.md`) | Use Python/Matplotlib for dense fields, large data, heatmaps, and statistical plots; keep model execution out of TeX. |
+| Process flowsheets | `pse-visualize:flowsheet` (Typst + CeTZ `process-symbols`) | Compile to vector PDF and embed via `graphicx`. Do not start new process flowsheets in `chemplants` or `chempid`. |
+| Simple native schematics and PGFPlots | `pse-visualize:tikz` (`latex-figures.md`) | Core TikZ libraries: `arrows.meta`, `positioning`, `calc`, `fit`, `backgrounds`; `tikz-ext` (`ext.positioning-plus`, `ext.paths.ortho`), `tikzmark`; PGFPlots `groupplots`, `fillbetween`, `ternary`. Set explicit PGFPlots `compat`. |
+| Data-rich plots | `pse-visualize:plot` (`plotting.md`) | Use Python/Matplotlib for dense fields, large data, heatmaps, and statistical plots; keep model execution out of TeX. |
 | Acronyms, code, diffs | `glossaries-extra`; Quarto highlighting or `listings`; Git + `latexdiff` | Load optional packages (`subcaption`, `algorithmicx`, `lineno`, `appendixnumberbeamer`) only when exercised. |
 
 For T1 venue classes under any engine, set Latin Modern sans and typewriter immediately after `\documentclass` to prevent bitmap fallback:
@@ -60,7 +60,7 @@ For T1 venue classes under any engine, set Latin Modern sans and typewriter imme
 
 ### Toolchain preflight and package lookup
 
-TinyTeX with LuaLaTeX is the default profile; existing pdfLaTeX/XeLaTeX projects keep their configured engine. Verify the house TeX toolchain with `python3 scripts/workflow/check_readiness.py --latex-toolchain` (install TinyTeX via `quarto install tinytex --update-path` if authorized). Check exact installed packages and manuals with `kpsewhich <file.sty>`, `tlmgr info <package>`, or `texdoc --list <package>`, and reproduce uncertain syntax in a minimal document rather than guessing options. Fallback build for an isolated LuaLaTeX source:
+TinyTeX with LuaLaTeX is the default profile; existing pdfLaTeX/XeLaTeX projects keep their configured engine. Verify the house TeX toolchain with `python3 <plugin>/scripts/visualize/check_readiness.py --latex-toolchain` (install TinyTeX via `quarto install tinytex --update-path` if authorized). Check exact installed packages and manuals with `kpsewhich <file.sty>`, `tlmgr info <package>`, or `texdoc --list <package>`, and reproduce uncertain syntax in a minimal document rather than guessing options. Fallback build for an isolated LuaLaTeX source:
 
 ```bash
 latexmk -lualatex -interaction=nonstopmode -halt-on-error main.tex
@@ -70,7 +70,7 @@ latexmk -lualatex -interaction=nonstopmode -halt-on-error main.tex
 
 Use one profile per rendered document, keeping shared notation, table, and figure sources independent of profile styling:
 
-- **Author-controlled manuscript:** `scrartcl`, 11 pt, one-sided, one column (`DIV=calc`) so equations, process diagrams, multipanel figures, and tables retain readable width. Compact title block followed immediately by abstract and keywords; no table of contents or chapter title page; black body text with grayscale-safe accents; numbered sections and equations; quiet headers with visible page numbers; never imitate a named publisher masthead, volume, issue, or DOI. Place floats near first substantive discussion. See [writing principles](../workflow/scientific-writing.md#structure) for manuscript structure and [displays](../workflow/scientific-writing.md#shared-article-requirements).
+- **Author-controlled manuscript:** `scrartcl`, 11 pt, one-sided, one column (`DIV=calc`) so equations, process diagrams, multipanel figures, and tables retain readable width. Compact title block followed immediately by abstract and keywords; no table of contents or chapter title page; black body text with grayscale-safe accents; numbered sections and equations; quiet headers with visible page numbers; never imitate a named publisher masthead, volume, issue, or DOI. Place floats near first substantive discussion. See [writing principles](scientific-writing.md#structure) for manuscript structure and [displays](scientific-writing.md#shared-article-requirements).
 - **Venue-controlled submission:** start from the publisher's class and template; load only permitted notation packages; remove draft packages (`lineno`, `todonotes`) unless required.
 - **Report or thesis:** `scrreprt` with LuaLaTeX, `scrlayer-scrpage`, and optional `glossaries-extra`, `longtable`, `pdflscape`, or `subfiles` only when exercised.
 - **Beamer deck:** 16:9 Moloch starter ([slide-decks](slide-decks.md)); let Beamer own geometry, lists, colors, captions, and hyperlinks; share notation macros, not the article preamble.
@@ -78,12 +78,12 @@ Use one profile per rendered document, keeping shared notation, table, and figur
 
 ## Manuscript writing and source organization
 
-Treat mechanical correctness as the first check: no unresolved references, duplicate labels, or missing citation keys. Verify that statements do not depend on information outside the document ([methods reproducibility](../workflow/scientific-writing.md#methods-reproducibility), [scientific prose](../workflow/scientific-writing.md#scientific-prose)).
+Treat mechanical correctness as the first check: no unresolved references, duplicate labels, or missing citation keys. Verify that statements do not depend on information outside the document ([methods reproducibility](scientific-writing.md#methods-reproducibility), [scientific prose](scientific-writing.md#scientific-prose)).
 
 - **Keep one authoritative manuscript edition:** advertise one current entrypoint and build command; remove obsolete drafts from navigation/build scripts or mark them unmistakably historical; never let a writing checker silently exclude a still-advertised draft; reconcile legacy sections and READMEs against current claims.
 - **Separate scientific correction from source reflow:** commit scientific corrections (identities, assumptions, methods, conditions, claims) before making a formatting-only commit that reflows prose to one sentence per line.
-- **Drafting versus final review:** use [story-spine triggers](../workflow/manuscript-review.md#story-spine-read) during revisions and the [final manuscript checkpoint](../workflow/manuscript-checkpoint.md#final-manuscript-checkpoint) before submission or publication handoff.
-- **Evidence selection:** present investigator-promoted results as one argument, sharing retained tables, figure sources, notation, and bibliography keys ([investigator promotion](../workflow/operating-model.md#continuation-and-investigator-promotion)).
+- **Drafting versus final review:** use [story-spine triggers](manuscript-review.md#story-spine-read) during revisions and the [final manuscript checkpoint](manuscript-checkpoint.md#final-manuscript-checkpoint) before submission or publication handoff.
+- **Evidence selection:** present investigator-promoted results as one argument, sharing retained tables, figure sources, notation, and bibliography keys ([analysis authority](../../kit/CONTRACT.md#analysis-authority)).
 
 ### Make paragraphs and sentences inspectable
 
@@ -104,7 +104,7 @@ The reactive liquid-liquid-equilibrium calculation resolves those coupled effect
 
 ## Scientific tables
 
-Use `booktabs` rules without vertical or double rules. Put one value per cell, follow [article display principles](../workflow/scientific-writing.md#shared-article-requirements), and put each column's unit in its header. Align numbers with `siunitx` `S` columns (or right alignment) and consistent precision, retaining leading zeros. Give each discrete item one row on one line; use sub-headers for a different form or unit and a dash for an absent term, distinct from zero. Digits follow uncertainty ([uncertainty statements](../workflow/scientific-writing.md#equations-quantities-and-units)). Order rows by physical variable or magnitude. Put conventions and notes in the caption or `threeparttable` notes with compact source citations, and set reaction rows with a single `$\rightleftharpoons$` glyph. Inspect rendered rows for wrapping and columns for mixed units.
+Use `booktabs` rules without vertical or double rules. Put one value per cell, follow [article display principles](scientific-writing.md#shared-article-requirements), and put each column's unit in its header. Align numbers with `siunitx` `S` columns (or right alignment) and consistent precision, retaining leading zeros. Give each discrete item one row on one line; use sub-headers for a different form or unit and a dash for an absent term, distinct from zero. Digits follow uncertainty ([uncertainty statements](scientific-writing.md#equations-quantities-and-units)). Order rows by physical variable or magnitude. Put conventions and notes in the caption or `threeparttable` notes with compact source citations, and set reaction rows with a single `$\rightleftharpoons$` glyph. Inspect rendered rows for wrapping and columns for mixed units.
 
 - **Like-with-like comparison tables:** compare sources or models in one column per metric, such as one deviation column, with one row per source. Add a per-source `Fitted` column stating whether those data entered the fit, bold the values for this work's model, and move regimes outside the model's stated range to the supplement. Readers compare down a single column, and mixing fitted with predicted or out-of-range rows makes agreement look better than it is.
 - **Species-as-rows parameter tables:** give each species one row and each parameter an aligned column. Put single-component parameters and binary interaction parameters in separate tables, and list non-ionic species above ionic species under sub-headers. A reader looks up a species by row and compares a parameter down its column.

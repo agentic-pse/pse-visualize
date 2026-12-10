@@ -1,6 +1,6 @@
 # Late-stage manuscript audits
 
-Use these two read-only audits on a mature document whose question, argument order, and results are settled; otherwise start with [structure review](manuscript-review.md#manuscript-structure-review). Prose returns a plan, `pse:write` applies it, and the [post-trim guard](#post-trim-guard) checks the edit. Neither audit replaces the [final manuscript checkpoint](manuscript-checkpoint.md#final-manuscript-checkpoint).
+Use these two read-only audits on a mature document whose question, argument order, and results are settled; otherwise start with [structure review](manuscript-review.md#manuscript-structure-review). Prose returns a plan, `pse-visualize:write` applies it, and the [post-trim guard](#post-trim-guard) checks the edit. Neither audit replaces the [final manuscript checkpoint](manuscript-checkpoint.md#final-manuscript-checkpoint).
 
 **Standing decisions outrank trims:** read the applicable [`STYLE.md` decisions](manuscript-review.md#standing-editorial-decisions) first. When a proposal would change or waive one, cite the exact row, mark the proposal `owner approval required`, and keep it out of the moves Write may apply directly. An audit measures length and flow; it cannot see why the owner settled a choice.
 
@@ -10,7 +10,7 @@ Use these two read-only audits on a mature document whose question, argument ord
 
 **Constructive stance:** read optimistically, not cynically, as a colleague who wants a strong paper's contributions to shine. Mark a strong paragraph `Clean / strong` and move on. A reader told to hunt for defects invents them in clean paragraphs, and fixing those flattens the best prose. Report a real error plainly; optimism governs emphasis, not accuracy.
 
-**Every paragraph, in full:** read every section and paragraph, keyed by its [`% P:` identifier](../visualize/latex-layout-and-qa.md#make-paragraphs-and-sentences-inspectable) or, without one, its file and line range. Sampling misses the slow stretches between memorable passages.
+**Every paragraph, in full:** read every section and paragraph, keyed by its [`% P:` identifier](latex-layout-and-qa.md#make-paragraphs-and-sentences-inspectable) or, without one, its file and line range. Sampling misses the slow stretches between memorable passages.
 
 Return four parts:
 
@@ -44,7 +44,7 @@ Return four parts:
 
 ## Post-trim guard
 
-**A trim is a scientific edit until checked:** after `pse:write` applies a story-tightness or supplement-pruning plan, an independent `pse:review` pass under the Result lens, with its reproducibility checks, is mandatory before merge or submission, even when every edit looked like wording. The reviewer neither wrote the plan nor applied it. Shortening removes the details that carry meaning, and the result still reads well, so a cohesion read does not catch the loss.
+**A trim is a scientific edit until checked:** after `pse-visualize:write` applies a story-tightness or supplement-pruning plan, an independent `pse:review` pass when installed (otherwise a separate read-only verification of every trimmed value, qualifier, parameter, and cross-reference against retained files and the deposit) is mandatory before merge or submission, even when every edit looked like wording. The reviewer neither wrote the plan nor applied it. Shortening removes the details that carry meaning, and the result still reads well, so a cohesion read does not catch the loss.
 
 Compare the pre-trim and post-trim sources, including deletions, and check the trimmed documents against the retained results and the deposit:
 

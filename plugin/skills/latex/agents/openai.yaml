@@ -1,4 +1,4 @@
 interface:
   display_name: "PSE: Rendering — LaTeX"
   short_description: "Route and verify complete scientific documents"
-  default_prompt: "Use $pse:latex to create or revise this scientific document."
+  default_prompt: "Use $pse-visualize:latex to create or revise this scientific document."

@@ -1,0 +1,43 @@
+{
+  "name": "pse-visualize",
+  "description": "Scientific figures, diagrams, flowsheets, manuscripts, slide decks, posters, and prose inspection for process systems engineering",
+  "author": {
+    "name": "Tanner Polley",
+    "email": "42780259+tannerpolley@users.noreply.github.com",
+    "url": "https://github.com/tannerpolley"
+  },
+  "homepage": "https://github.com/agentic-pse/pse-visualize",
+  "repository": "https://github.com/agentic-pse/pse-visualize",
+  "license": "MIT",
+  "keywords": [
+    "process-systems-engineering",
+    "chemical-engineering",
+    "scientific-plotting",
+    "process-flowsheets",
+    "scientific-writing",
+    "latex",
+    "quarto",
+    "beamer",
+    "typst",
+    "touying"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Agentic PSE Visualize",
+    "shortDescription": "Scientific figures, diagrams, flowsheets, manuscripts, slide decks, posters, and prose inspection",
+    "longDescription": "Render publication-grade Matplotlib plots, TikZ/PGFPlots figures, ISO 10628 Typst process flowsheets, LaTeX and Quarto manuscripts, Beamer and Touying slide decks and posters, and evidence-bound scientific writing with read-only prose inspection.",
+    "developerName": "Tanner Polley",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Plot a model-versus-data figure from retained results.",
+      "Draw an ISO 10628 process flowsheet in Typst.",
+      "Write from accepted scientific evidence.",
+      "Inspect this scientific writing without rewriting it.",
+      "Compile and check this LaTeX manuscript or slide deck."
+    ]
+  }
+}

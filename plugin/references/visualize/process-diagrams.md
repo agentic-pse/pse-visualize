@@ -4,7 +4,7 @@ The [process-symbols README](../../assets/visualize/process-symbols/README.md)
 owns the library: its units and anchors, equipment states, orthogonal stream
 routing and crossing helpers, H&MB data helpers, column cutaway primitives,
 figure style, and how to add a symbol. This reference owns the drawing
-conventions and checks that `pse:flowsheet` applies with it. For non-PFD
+conventions and checks that `pse-visualize:flowsheet` applies with it. For non-PFD
 diagrams such as workflows, system architecture, trees, circuits, or molecular
 structures, check the backend selection table in
 [latex-figures](latex-figures.md#choose-the-backend).

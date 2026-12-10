@@ -301,7 +301,12 @@ class SubmissionPreflightTests(unittest.TestCase):
             export = project / "export.bib"
             export.write_bytes(snapshot.read_bytes())
             context = project / "docs/pse/CONTEXT.md"
-            template = (ROOT / "plugin/assets/workflow/project/CONTEXT.md").read_text(encoding="utf-8")
+            template = (
+                "# Scientific context\n\nrepository role: analysis\n\n"
+                "## Scientific map\n\n"
+                "- Better BibTeX export, if copied: add a standalone `bibliography export:`\n"
+                "  line with the `.bib` path\n"
+            )
 
             def check(*args: str) -> tuple[int, list[tuple[str, str]], str]:
                 res = self.run_cli(str(latex), "--json", *args)

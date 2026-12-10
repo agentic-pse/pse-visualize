@@ -1,0 +1,16 @@
+.idea/
+# One Serena project covers the repository; per-folder state is local.
+/pse-*/.serena/
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+*.pdf
+docs/pse/.research/
+
+# Retained PDFs belong to tracked worked examples and the shared process-symbols
+# library; each example's own ignore rules still exclude transient builds.
+!examples/heat-equation/**/*.pdf
+!examples/hda-recycle-optimization/analyses/*/figures/*.pdf
+!plugin/assets/visualize/process-symbols/**/*.pdf
+.runs/

@@ -1111,14 +1111,14 @@ Body text.
             self.assertEqual("error", diag["status"])
             self.assertIn("MISSING_RESOURCE", [e["code"] for e in diag["compile_errors"]])
 
-            # 4. Flat writing-only install builds the starter directly with its own assets.
-            flat_target = tmp / "flat-writing"
+            # 4. Flat slides install builds the starter directly with its own assets.
+            flat_target = tmp / "flat-slides"
             install_res = subprocess.run(
-                [sys.executable, str(ROOT / "install.py"), "--layout", "flat", "--packs", "writing", "--target", str(flat_target)],
+                [sys.executable, str(ROOT / "install.py"), "--layout", "flat", "--packs", "slides", "--target", str(flat_target)],
                 cwd=ROOT, capture_output=True, text=True,
             )
             self.assertEqual(0, install_res.returncode, install_res.stdout + install_res.stderr)
-            shared = flat_target / "pse-shared"
+            shared = flat_target / "pse-visualize-shared"
             self.assertTrue((shared / "assets/visualize/process-symbols/lib.typ").is_file())
             flat_out = tmp / "flat-out"
             flat_build = subprocess.run(

@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "description": "Offline trigger-routing evaluation set across PSE Visualize skills (realistic PSE positives and near-miss negatives).",
+  "skills": {
+    "beamer": {
+      "positives": [
+        "Build a Beamer talk for the AIChE annual meeting with frame-by-frame layout checks.",
+        "Fix this overflowing slide in our presentation deck where the VLE equation clips the footer.",
+        "Revise the slide deck and make slides for our group seminar on reactive distillation."
+      ],
+      "near_miss_negatives": [
+        {
+          "prompt": "Compile the journal article LaTeX PDF and fix the overfull hbox warnings in section 3.",
+          "expected_skill": "latex"
+        },
+        {
+          "prompt": "Render this Quarto .qmd source to HTML and PDF views without rerunning the model.",
+          "expected_skill": "quarto"
+        }
+      ]
+    },
+    "flowsheet": {
+      "positives": [
+        "Draw a flowsheet of the amine absorber-stripper CO2 capture plant in Typst and CeTZ.",
+        "Redraw this process schematic for the hydrodealkylation recycle loop using process-symbols.",
+        "Make a unit-model diagram and process diagram for the membrane-distillation hybrid train."
+      ],
+      "near_miss_negatives": [
+        {
+          "prompt": "Plot this CSV of absorber temperature profiles as a model-vs-data Python figure.",
+          "expected_skill": "plot"
+        },
+        {
+          "prompt": "Make a LaTeX-native TikZ schematic of the boundary-layer mesh and a pgfplots figure.",
+          "expected_skill": "tikz"
+        }
+      ]
+    },
+    "latex": {
+      "positives": [
+        "Compile the manuscript LaTeX PDF and fix the overfull boxes in the methods section.",
+        "Debug LaTeX compilation errors while building our paper PDF with LuaLaTeX.",
+        "Check manuscript layout, overfull boxes, and compile the scientific LaTeX PDF before upload."
+      ],
+      "near_miss_negatives": [
+        {
+          "prompt": "Render this Quarto .qmd document to HTML and debug why quarto render fails.",
+          "expected_skill": "quarto"
+        }
+      ]
+    },
+    "plot": {
+      "positives": [
+        "Redesign Figure 3 in Python from retained values so the model-vs-data curves are readable.",
+        "Fix unreadable plots and plot this CSV of amine VLE isotherms with continuous lines and observation points.",
+        "Make a model-vs-data figure comparing ePC-SAFT predictions against experimental measurements."
+      ],
+      "near_miss_negatives": [
+        {
+          "prompt": "Draw a process flowsheet schematic of the distillation and recycle loop in Typst.",
+          "expected_skill": "flowsheet"
+        },
+        {
+          "prompt": "Make a pgfplots figure of the retained conversion table inside the LaTeX manuscript.",
+          "expected_skill": "tikz"
+        }
+      ]
+    },
+    "prose": {
+      "positives": [
+        "Inspect our scientific writing read-only for banned language, clarity, and final cohesion.",
+        "Check revision meaning on this rejected draft and report-like manuscript before resubmission.",
+        "Review the manuscript prose read-only for clarity, banned language, and story cohesion.",
+        "Audit story tightness paragraph by paragraph in our mature manuscript and list the passages to protect.",
+        "Our supplement is 40 pages; find the bloat and give me a page-budget pruning plan.",
+        "After several referee rounds our report-like manuscript reads like an audit log; inspect it for repeated hedges and buried headline results.",
+        "Inspect this mature manuscript's writing for clarity and final cohesion without inventing stylistic nitpicks or extra disclaimers."
+      ],
+      "near_miss_negatives": [
+        {
+          "prompt": "Draft the response to journal referees and rewrite the discussion section from our accepted results.",
+          "expected_skill": "write"
+        }
+      ]
+    },
+    "quarto": {
+      "positives": [
+        "Render this Quarto document (.qmd) to HTML and PDF views without rerunning the thermodynamic model.",
+        "Quarto render fails on our analysis report .qmd source; fix the Quarto presentation view.",
+        "Render the .qmd manuscript source to project-selected HTML and PDF formats."
+      ],
+      "near_miss_negatives": [
+        {
+          "prompt": "Compile our standalone raw LaTeX manuscript .tex file into a paper PDF and fix overfull boxes.",
+          "expected_skill": "latex"
+        },
+        {
+          "prompt": "Revise the Beamer slide deck and fix the overflowing frame in the conference talk.",
+          "expected_skill": "beamer"
+        }
+      ]
+    },
+    "tikz": {
+      "positives": [
+        "Make a TikZ diagram showing the boundary-layer mass transfer schematic in LaTeX.",
+        "Draw the mesh geometry as a LaTeX-native TikZ schematic and make a pgfplots figure.",
+        "Plot this table in LaTeX using PGFPlots so the native figure matches the manuscript fonts."
+      ],
+      "near_miss_negatives": [
+        {
+          "prompt": "Draw a full process flowsheet diagram of the chemical plant using Typst and CeTZ process-symbols.",
+          "expected_skill": "flowsheet"
+        },
+        {
+          "prompt": "Plot this CSV of measured conversion versus temperature as a Python Matplotlib figure.",
+          "expected_skill": "plot"
+        }
+      ]
+    },
+    "touying": {
+      "positives": [
+        "Draft a Touying slide deck in Typst (.typ) for our CO2 capture engineering presentation.",
+        "Fix Typst slide overflow in our Touying presentation deck before the conference talk.",
+        "Lay out a 48x36 Typst research poster and conference poster starter for our process benchmark."
+      ],
+      "near_miss_negatives": [
+        {
+          "prompt": "Build a Beamer talk in LaTeX with frame-by-frame layout checks for the AIChE annual meeting.",
+          "expected_skill": "beamer"
+        },
+        {
+          "prompt": "Render this Quarto .qmd source to HTML and PDF views without rerunning the model.",
+          "expected_skill": "quarto"
+        },
+        {
+          "prompt": "Draw a standalone process flowsheet diagram of the amine absorber-stripper plant with process-symbols.",
+          "expected_skill": "flowsheet"
+        },
+        {
+          "prompt": "Make a LaTeX-native TikZ diagram of the boundary-layer mesh and a pgfplots figure.",
+          "expected_skill": "tikz"
+        }
+      ]
+    },
+    "write": {
+      "positives": [
+        "Draft the Results section and captions for our scientific manuscript from accepted amine VLE evidence.",
+        "Reply to journal referees with a point-by-point rebuttal and rewrite the methods section.",
+        "Restructure the scientific report and edit scientific wording and citations before submission."
+      ],
+      "near_miss_negatives": [
+        {
+          "prompt": "Inspect the scientific writing read-only for banned language and check final manuscript cohesion.",
+          "expected_skill": "prose"
+        }
+      ]
+    }
+  }
+}
