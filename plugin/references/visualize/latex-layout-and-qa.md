@@ -119,7 +119,7 @@ Run these gates in order; a later gate does not excuse an earlier failure:
 1. **Source:** inspect node anchors, label zones, connector order, explicit dimensions, data paths, and smallest profile width against the [TikZ geometry rules](latex-figures.md#geometry-rules).
 2. **Build and logs:** render selected targets following [release build verification](rendering-guide.md#release-build-verification). Inspect generated `.tex` when Pandoc or class behavior is uncertain; reject font substitutions. Because `latexmk` exits 0 with undefined citations or references, require `rg -n 'Citation.*undefined|There were undefined references' <build>.log` to print nothing on the final log.
 3. **Fonts:** require `pdffonts <pdf> | grep -c 'Type 3'` to report 0. Attribute any Type 3 font to its source (including embedded figures) and fix it before release.
-4. **Automated visual QA:** run `scripts/visualize/latex_visual_qa.py` on each final PDF (uses Poppler `pdffonts`/`pdftotext`/`pdftoppm` and MuPDF `mutool`; `montage` only for `--contact-sheet`). It checks text-to-text and text-to-vector geometry (stroked paths, ignoring fills), renders color and grayscale pages, and writes `report.json`. Seeded fixtures live in `tests/fixtures/latex-visual-qa/`.
+4. **Automated visual QA:** run `scripts/visualize/latex_visual_qa.py` on each final PDF (uses Poppler `pdffonts`/`pdftotext`/`pdftoppm` and MuPDF `mutool`; `montage` only for `--contact-sheet`). It checks text-to-text and text-to-vector geometry (stroked paths, ignoring fills; OpenType ligature glyphs such as `fi` and `ffl` are read as one word, not an overlap), renders color and grayscale pages, and writes `report.json`. Seeded fixtures live in `tests/fixtures/latex-visual-qa/`.
 5. **Manual visual QA:** inspect every rendered page at full size in color and grayscale (use contact sheets for document flow only). Check text clearance, hierarchy, contrast, clipping, and scientific meaning.
 6. **Disposition:** classify scientific logic as `exact`, `schematic`, `needs-source`, or `failed`, and layout as `keep`, `simplify`, `split`, or `reject`. Rebuild and repeat affected gates after corrections.
 
@@ -130,7 +130,9 @@ python3 scripts/visualize/latex_visual_qa.py builds/deck.pdf \
   --profile beamer --output-dir builds/visual-qa/deck --contact-sheet
 ```
 
-Use `--profile standalone` for an isolated figure.
+Use `--profile standalone` for an isolated figure and `--profile touying` for a
+Typst + Touying 16:9 deck (canvas-calibrated font floors and header-banner
+recognition; see [typst-touying-guide](typst-touying-guide.md#overflow-guards-telemetry-and-build-checks)).
 
 ## Diagnostic switches
 

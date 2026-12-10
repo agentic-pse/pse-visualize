@@ -45,6 +45,11 @@ imports `process-symbols` (`cetz 0.5.3`).
   `[...]` and expressions or statements in `{...}`. A function's final content
   argument can sit outside parentheses (`#pse-callout(title: "Basis")[...]`),
   which keeps slide bodies readable without extra nesting.
+- **Scripts as markup, not Unicode:** write `CO#sub[2]`, `CH#sub[4]`, and
+  `Nm#super[3]`, never raw `CO₂` or `Nm³`. Latin Modern Sans lacks the Unicode
+  sub/superscript digits and signs, so they compile without warning into blank
+  `.notdef` glyphs, and its Latin-1 `¹²³` mismatch `#super[]` metrics. A
+  string `title:` cannot hold markup, so pass content: `title: [CO#sub[2] capture]`.
 - **Contextual measurement:** `here()`, `measure()`, and `query()` require a
   `context { ... }` block; wrap width-dependent measurement in
   `layout(avail => context { let sz = measure(width: avail.width, body); ... })`
@@ -90,15 +95,28 @@ Build and check drafts and releases with:
 python3 build_deck.py worked-deck.typ --out-dir builds/deck
 python3 build_deck.py --poster poster-template.typ --out-dir builds/poster
 python3 <plugin>/scripts/visualize/latex_visual_qa.py builds/deck/worked-deck.pdf \
-  --profile beamer --output-dir builds/qa-deck --contact-sheet
+  --profile touying --output-dir builds/qa-deck --contact-sheet
 python3 <plugin>/scripts/visualize/latex_visual_qa.py builds/poster/poster-template.pdf \
   --profile standalone --output-dir builds/qa-poster
 ```
 
 `build_deck.py` keeps the PDF, `--deps` JSON dependency list, compile log,
 telemetry JSON, and diagnostics summary; fails on invalid telemetry, page-count
-mismatch, missing or failing `pdffonts`, or any Type 3 font; and reports
-over-budget slides and `results` slides missing a visual.
+mismatch, missing or failing `pdffonts`, any Type 3 font, or any missing glyph
+(`.notdef`, NUL, or U+FFFD) in the compiled PDF text; and reports over-budget
+slides, `results` slides missing a visual, and, when Latin Modern Sans is
+embedded, raw Unicode sub/superscripts in the entry and local imported `.typ`
+files (excluding `vendor/`) with `file:line:column` and the `#sub[]`/`#super[]`
+fix. Without PyMuPDF the check falls back to `pdftotext`, which drops `.notdef`
+glyphs and infers missing Latin Modern Sans scripts from unextracted source
+literals; install `pymupdf-lite` for exact per-glyph `.notdef` inspection
+(including mixed-font variable reuse).
+
+Check deck PDFs with `--profile touying`: its font floors (12 pt body, 10 pt
+figure labels) are calibrated to the 841.89 × 473.56 pt canvas and 15 pt
+`pse-deck.typ` body, and it reads the header banner's left title and right
+section tag as one header. `--profile beamer` scales its floors from the 16 cm
+Beamer width and misreports a Touying deck.
 
 **Compiler warning taxonomy:** `build_deck.py` strips literal backspace
 characters (`\b`) and the fake `unknown font family:` transport prefix emitted

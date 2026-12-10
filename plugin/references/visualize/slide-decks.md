@@ -46,7 +46,8 @@ for delivery.
 6. **Cohesive palette and typography.** Follow the project theme, use a
    consistent layout and diagram/chart-label style per slide type, and reuse
    figures under [one master visual source](rendering-guide.md#one-master-visual-source).
-   Check placed legibility with `pse.mplstyle`,
+   Check placed legibility with `pse.mplstyle` (plus the `pse-deck.mplstyle`
+   or 16:9 Beamer `pse-beamer.mplstyle` overlay),
    [plotting's sizing guidance](plotting.md#matplotlib-style-and-sizing), and
    the `process-symbols` figure style (`assets/visualize/process-symbols/README.md#figure-style`
    when `flowsheet` or `touying` is installed).

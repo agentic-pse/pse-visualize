@@ -36,12 +36,35 @@ _BASELINE_COLOR = "#202830"
 _REFERENCE_COLOR = "#009E73"
 _REGIME_COLORS = ("#56B4E9", "#E69F00", "#CC79A7", "#009E73")
 
+# Ordered style files per placement: the project base first, then its overlay.
+STYLE_PRESETS = {
+    "article": ("pse.mplstyle",),
+    "beamer": ("pse.mplstyle", "pse-beamer.mplstyle"),
+    "deck": ("pse.mplstyle", "pse-deck.mplstyle"),
+    "serif": ("pse.mplstyle", "pse-serif.mplstyle"),
+}
+
 
 def _check_finite(value: float, name: str) -> float:
     number = float(value)
     if not math.isfinite(number):
         raise ValueError(f"{name} must be finite, got {value!r}")
     return number
+
+
+def style_paths(styles_dir: str | Path, preset: str = "article") -> list[Path]:
+    """Return the ordered style files for a placement preset from the project's style directory.
+
+    Pass the result to ``plt.style.context``. Resolve ``styles_dir`` from the rendering script or project
+    root, never the current working directory.
+    """
+    if preset not in STYLE_PRESETS:
+        raise ValueError(f"unknown style preset {preset!r}; choose one of {sorted(STYLE_PRESETS)}")
+    paths = [Path(styles_dir) / name for name in STYLE_PRESETS[preset]]
+    missing = [str(path) for path in paths if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(f"style preset {preset!r} needs missing files: {missing}")
+    return paths
 
 
 def register_latin_modern() -> bool:
