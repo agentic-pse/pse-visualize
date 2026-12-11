@@ -63,6 +63,12 @@ class VisualizeRoutingTests(unittest.TestCase):
             if skill == "quarto":
                 self.assertNotIn("story-gate", routing[direct])
 
+        prose_body = (PLUGIN / "skills/prose/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("(../../references/visualize/slide-decks.md#deck-check)", prose_body)
+        for skill in ("beamer", "touying"):
+            body = (PLUGIN / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("pse-visualize:prose", body)
+
         manuscript_routes = {
             "write": (
                 "scientific-writing.md#fixing-a-review-finding",

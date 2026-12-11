@@ -215,3 +215,30 @@ content and cross-format checks to every delivery format:
    match across every delivered format. Apply
    [comparison reconciliation](manuscript-checkpoint.md#comparison-reconciliation)
    for cross-slide and plot-to-table parity.
+5. **Surface prose pass, separate from numerical verification.** Route a
+   read-only pass to `pse-visualize:prose` with a fresh reader (who did not
+   write the deck) when installed; otherwise read the deck once for wording
+   alone. Verify values and claims in checks 3 and 4, not here, so numbers do
+   not crowd out voice and register. Name the finding classes in the
+   assignment:
+   - **Deck register.** Slide copy and the text inside embedded figures read
+     as one voice for an audience outside the project. Flag AI or promotional
+     phrasing ([BANNED](../../kit/BANNED.md)), words borrowed from another
+     field or setting, and wrong grammatical actors: a solver or model acts, while a
+     variable, parameter, or species is solved for, fixed, or consumed. A
+     misplaced actor changes the physical claim.
+   - **Defined terms and acronyms.** Spell out each acronym at its first use on
+     the slides and in each figure that a reader could meet alone.
+   - **No internal jargon.** Raw `snake_case` or multi-hump `CamelCase`
+     identifiers, code names, and workflow labels are project residue; a
+     figure that carries one is regenerated with a reader-facing label
+     ([reader-facing identifiers](manuscript-review.md#reader-facing-identifiers)).
+   - **Embedded-figure text and fonts.** Text baked into a figure PDF is
+     invisible to a scan of the deck source. Extract it (for example
+     `pdftotext -layout figure.pdf figure.txt`) and inspect the rendered figure
+     beside the deck text for font family and size mismatches.
+
+   Run `python3 <plugin>/kit/check_prose.py` on the slide sources (`.tex`,
+   `.qmd`, `.typ`) and on the extracted figure text (`--pdf figure.pdf` or
+   the `.txt` file). A quiet scan clears only what it extracts; the visual
+   inspection in check 2 covers the rest.
