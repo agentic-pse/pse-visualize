@@ -56,10 +56,12 @@ Put quantities with different meanings in separate panels.
 
 Avoid bar charts for continuous scientific comparisons. Prefer a line plus `o`/`x` observations, or points with intervals. Bars are acceptable for inherently categorical counts, compositions, or histogram bins when their baseline and category widths are meaningful; record that reason. Do not use 3-D perspective when a 2-D projection communicates the quantity faithfully.
 
-- **No busy stacked bars:** when segment labels, such as dollar values, or
-  overlaid lines collide on a stacked bar, use a table, grouped bars, or
-  separate panels. Colliding labels cannot be read and hide the breakdown the
-  bar was meant to show.
+- **No stacked or overlapping bars:** do not stack series or transition colors
+  within a single bar; use grouped single-color bars on a shared baseline,
+  separate panels, a cost-bridge waterfall for additive breakdowns, or a table.
+  Only the bottom segment shares a common baseline, so upper and overlapping
+  segments force mental subtraction, crowd labels, and are hard to compare
+  across categories.
 - **One encoding per quantity:** do not combine dots and bars for the same
   values, such as dots on top of bars or bars capped by markers. Two encodings
   of one quantity suggest two quantities.

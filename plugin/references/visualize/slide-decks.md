@@ -32,9 +32,10 @@ for delivery.
    on results slides and 80 elsewhere; a short extra slide costs the reader
    less than a crowded one.
 3. **Numbers in displays.** Give units, comparison basis, and useful decimal
-   places in plots or concise tables with short, parallel cells. Keep values
-   out of slide prose and omit oversized number callouts, which drop units and
-   compete with the evidence display.
+   places in plots ([chart selection](plotting.md#chart-selection)) or concise
+   tables with short, parallel cells. Keep values out of slide prose and omit
+   oversized number callouts, which drop units and compete with the evidence
+   display.
 4. **Visible evidence on results slides.** Place the plot, table, or diagram
    beside its interpretation and necessary conditions or caveats; reserve
    text-only slides for questions and definitions. A finding stated without
