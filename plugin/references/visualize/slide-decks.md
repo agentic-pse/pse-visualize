@@ -26,27 +26,51 @@ for delivery.
 
 1. **Visual hierarchy.** Use short topic or question titles without a terminal
    period. Lead with a bold takeaway in the first body line, write short
-   bullets with bold key terms, and left-align body text.
+   bullets with bold key terms, and left-align body text. Where the theme
+   leaves the choice, prefer light slide backgrounds and clean headers over
+   dark full-bleed title bars, and keep body and transition sentences in
+   normal upright text; colored or italic sentences read as decoration and
+   lose legibility at projection distance.
+
 2. **One message per slide.** Split crowded slides instead of shrinking type,
    tightening spacing, or packing in a second message. Aim for about 60 words
    on results slides and 80 elsewhere; a short extra slide costs the reader
    less than a crowded one.
+
 3. **Numbers in displays.** Give units, comparison basis, and useful decimal
    places in plots ([chart selection](plotting.md#chart-selection)) or concise
    tables with short, parallel cells. Keep values out of slide prose and omit
    oversized number callouts, which drop units and compete with the evidence
-   display.
+   display. Highlight the focal row directly in the table instead of adding
+   gray footnote prose underneath, and omit synthetic count or metadata
+   columns the comparison does not contain; invented columns read as data the
+   study never produced.
+
 4. **Visible evidence on results slides.** Place the plot, table, or diagram
    beside its interpretation and necessary conditions or caveats; reserve
    text-only slides for questions and definitions. A finding stated without
-   its evidence on the same slide asks the audience to take it on trust.
+   its evidence on the same slide asks the audience to take it on trust. When
+   a supporting figure moves to backup, remove or narrow every main-deck
+   summary claim that depends on it: the main deck claims only what its own
+   slides show.
+
 5. **Whitespace and margins.** Keep title size and position aligned across
    content slides, use one body size (with at most one smaller line for
    conditions), and preserve clearance around labels, diagrams, and footers.
-   Keep automatic shrink disabled.
+   Keep automatic shrink disabled. Fill the usable canvas with optical
+   vertical balance: size figures, schematics, and body type for the actual
+   canvas width rather than leaving dead bottom bands or thumbnail-sized
+   graphics. Undersized content wastes the slide as surely as overflow
+   crowds it.
+
 6. **Cohesive palette and typography.** Follow the project theme, use a
    consistent layout and diagram/chart-label style per slide type, and reuse
    figures under [one master visual source](rendering-guide.md#one-master-visual-source).
+   Use high-contrast highlight colors for focal diagram callouts. Follow
+   [real photographs or native vectors](plotting.md#visual-defaults) for slide
+   imagery and [settle conceptual taxonomy in text](latex-figures.md#choose-the-backend)
+   before drawing conceptual schematics.
+
    Check placed legibility with `pse.mplstyle` (plus the `pse-deck.mplstyle`
    or 16:9 Beamer `pse-beamer.mplstyle` overlay),
    [plotting's sizing guidance](plotting.md#matplotlib-style-and-sizing), and
@@ -56,6 +80,28 @@ for delivery.
    13.333-inch PowerPoint slide, multiply Beamer point sizes by about 2.117
    (10 pt Beamer displays near 20 pt PowerPoint); scale by actual canvas width
    for other sizes.
+
+7. **Open canvas, not cards or boxes.** Set slide text directly on the open
+   canvas using plain bullets (with indented sub-bullets where hierarchy
+   helps), clean tables, and unboxed visuals; omit rounded cards, boxes inside
+   boxes, decorative numbered-badge ribbons, and grids of rectangular blocks.
+   Ornamental containers waste margin, shrink type, and make unrelated
+   fragments look equal instead of setting a reading order.
+
+8. **Vary slide rhythm without breaking visual grammar.** Default two-column
+   slides to text on the left and the primary visual on the right, but vary
+   placement across consecutive slides when the content supports it: a
+   left-side visual, a full-width plot or flowsheet, a split comparison, or a
+   clean table. An identical bullet-plus-figure template on every slide dulls
+   attention and hides structural shifts between sections.
+
+9. **Plain titles and macro takeaways.** Write slide titles in direct, natural
+   language rather than formulaic colon-subtitles, dramatic openers, or
+   structural meta-labels (`Transition`, `Finding`), omitting redundant headers
+   on self-explanatory full-canvas schematics. On contribution and synthesis
+   slides, state the practical gap filled and capability enabled in plain macro
+   terms rather than micro-benchmark statistics or internal jargon, because
+   formulaic titles and micro-stats push the message onto the audience.
 
 ## Tier 2 — Story Spine and Multi-Deck Hygiene
 
@@ -67,13 +113,17 @@ approval under the
 **Narrative progression.** Move the spine from engineering background and why the
 question matters, through the main question and sub-questions in order, to
 evidence, answer, and consequence, with each slide's takeaway setting up the
-next. Omit an opening summary or abstract slide. For live talks, pace roughly
-one main slide per presentation minute unless the speaking plan sets otherwise.
+next. Ramp from familiar engineering motivation to specialized methods so
+every technical question is earned before it is asked. Omit an opening summary
+or abstract slide. For live talks, pace roughly one main slide per
+presentation minute unless the speaking plan sets otherwise.
 
 **Standalone clarity and scope.** Default to a capable engineer outside the
 subtopic. Give unfamiliar terms, base cases, case definitions, and material
-limits on-slide so the deck stands alone without speaker notes. Keep companion
-paper detail in the paper and name it once at the end.
+limits on-slide so the deck stands alone without speaker notes. Define a term,
+formula, acronym, or count before it appears in a slide title or opening
+sentence. Move variable-heavy side studies that dilute the main story to
+backup. Keep companion paper detail in the paper and name it once at the end.
 
 **Structured Q&A backup deck.** Build the main deck, Q&A backup deck, and any
 per-chapter decks as separate outputs so each can be presented and checked on
@@ -105,7 +155,10 @@ wall.
 
 **Thesis talks.** Open each chapter with a divider slide, carry the chapter
 name as a quiet footline label (keeping `Chapter N:` prefixes out of slide
-titles), and maintain separate per-chapter build targets.
+titles), and maintain separate per-chapter build targets. For
+cross-disciplinary audiences, add a spacious Glossary of unavoidable domain
+terms after acknowledgments and before the backup slides, one term per row
+and split across slides rather than crammed onto one.
 
 **Posters and graphical abstracts.** Lead with the master schematic or PFD and
 one or two legible high-signal plots reused under
@@ -159,4 +212,6 @@ content and cross-format checks to every delivery format:
    project records. Confirm background
    precedes questions, answers follow in order, terms are defined before use,
    titles align, chart labels match, Sources comes last, and values and limits
-   match across every delivered format.
+   match across every delivered format. Apply
+   [comparison reconciliation](manuscript-checkpoint.md#comparison-reconciliation)
+   for cross-slide and plot-to-table parity.

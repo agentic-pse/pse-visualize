@@ -28,7 +28,9 @@ master source for each process flow diagram and plot, rendered at each
 placement's size; a compact variant comes from that same source. Never draw a
 simplified box diagram or replot the values by hand as a fallback. Parallel
 copies drift in labels, units, and values, and readers who meet the work in two
-formats then see two different processes or results.
+formats then see two different processes or results. Sharing the master source means sharing the retained data, generation script,
+and style; never paste a dense, print-styled manuscript figure onto a slide
+when the talk's audience and canvas call for a simplified, deck-styled view.
 
 ## Manuscript and deck release checks
 

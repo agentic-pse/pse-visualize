@@ -77,6 +77,10 @@ figures, tables, equations, and claim limits. Share that file for reading
 alongside a source link or the `.ipynb` file when requested; plain reference
 hyperlinks may still point out to the web.
 
+Deliver human-facing study, review, and defense-preparation guides that
+contain equations the same way: offline HTML with rendered LaTeX math
+(via MathML or Quarto), so readers never parse raw Markdown math.
+
 **Cloud-notebook bootstrap.** Make the first cell set up a fresh runtime
 without replacing or breaking the running kernel. On Google Colab:
 

@@ -58,6 +58,9 @@ imports `process-symbols` (`cetz 0.5.3`).
   and disable automatic float placement on fixed slides; use
   `#stack(dir: ttb, spacing: ...)` between fixed-height bands so implicit
   paragraph spacing does not push content onto an extra page.
+- **Porting from 16 cm Beamer canvases:** Touying's 16:9 canvas is wider than
+  16 cm Beamer, so apply [whitespace and margins](slide-decks.md#tier-1--core-visual-and-scannability-laws)
+  when porting Beamer dimensions and type sizes.
 
 ## Overflow guards, telemetry, and build checks
 

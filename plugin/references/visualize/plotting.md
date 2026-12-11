@@ -94,6 +94,13 @@ axis is defined in the caption. Continuous fields use
 perceptually uniform, ordered colour maps readable in grayscale (Crameri et al.
 2020; [sources](literature-sources.md)). Use linear axes by default, and use log or symlog only when multiplicative behavior, orders of magnitude, or signed dynamic range makes the linear view misleading. Keep legends, grids, annotations, and significant digits purposeful.
 
+- **Real photographs or native vectors, not AI-generated images:** use sourced
+  real-world photographs for physical equipment, facilities, or materials and
+  native vector primitives (TikZ, CeTZ, Matplotlib) for diagrams and plots; do
+  not insert AI-generated raster images into scientific figures or slides.
+  Generated imagery introduces unverifiable geometry, text artifacts, and
+  synthetic texture that undermine credibility beside real data.
+
 ## Matplotlib style and sizing
 
 An existing project style wins. Otherwise copy

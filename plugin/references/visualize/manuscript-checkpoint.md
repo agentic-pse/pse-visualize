@@ -6,6 +6,8 @@ Review owns claim support and reference coverage here; Prose owns the final cohe
 
 Follow the [shared comparison reconciliation rule](../../kit/CONTRACT.md#comparison-reconciliation): for each central comparison, read the quantity and phase, case set, basis, model and settings, statistic, and population from the caption and table (or caption and figure) alone, and reconcile those details with the text, Methods, and companion papers reusing the same observations.
 
+Apply the same reconciliation across consecutive slides and paired plot-table displays: variable counts, variable names, and plotted datasets match one to one across narrative, tables, and chart labels. A count or label that drifts between displays reads as a different study.
+
 ## Manuscript reference coverage
 
 At a final manuscript check, submission, or named publication handoff, Review inspects assembled main text, selected supplement/appendices, figure and table captions, bibliography snapshot, and available build diagnostics at the same source identity as Prose (for decks: frames, notes, and their sources). Reuse existing checks; compilation proves neither support nor coverage.

@@ -31,6 +31,15 @@ the backend when the user asks for a figure without specifying one. Consult each
 external tool's linked documentation for package-specific installation and
 syntax.
 
+- **Settle conceptual taxonomy in text before drawing:** before drawing a
+  discipline map, scope diagram, or conceptual schematic, agree on its
+  categories, hierarchy, and scope boundaries in plain text. Drawing a
+  conceptual figure before its structure is settled turns disagreements about
+  scope into expensive redraw loops.
+- Every backend here draws native vectors; for imagery of physical equipment,
+  facilities, or materials, follow **Real photographs or native vectors, not
+  AI-generated images** in [plotting](plotting.md#visual-defaults).
+
 ## Source and data requirements
 
 - Keep diagram source under `docs/pse/latex/figures/tikz/` and PGFPlots
@@ -213,6 +222,8 @@ stable names and a controlled build script; generated cache files belong in
 - Choose start and end anchors before drawing connectors; route around node interiors and label zones.
 - Draw background regions first or on a background layer, and draw connectors before foreground nodes when paths might cross node text.
 - Treat a crossing as intentional only when it has named meaning (mark or bridge it); otherwise reroute. Prefer named nodes and relative placement over one-width coordinates.
+- Anchor every arrow to its true source and target so that proximity never implies a false transition between adjacent elements.
+- Omit redundant software-wrapper bubbles that add no physical or algorithmic distinction; they add nodes and arrows without adding meaning.
 
 ### Prefer one semantic demonstration per panel
 

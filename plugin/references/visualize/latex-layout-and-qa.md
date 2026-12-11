@@ -83,6 +83,7 @@ Treat mechanical correctness as the first check: no unresolved references, dupli
 - **Keep one authoritative manuscript edition:** advertise one current entrypoint and build command; remove obsolete drafts from navigation/build scripts or mark them unmistakably historical; never let a writing checker silently exclude a still-advertised draft; reconcile legacy sections and READMEs against current claims.
 - **Separate scientific correction from source reflow:** commit scientific corrections (identities, assumptions, methods, conditions, claims) before making a formatting-only commit that reflows prose to one sentence per line.
 - **Drafting versus final review:** use [story-spine triggers](manuscript-review.md#story-spine-read) during revisions and the [final manuscript checkpoint](manuscript-checkpoint.md#final-manuscript-checkpoint) before submission or publication handoff.
+- **Multi-repository collections:** follow [one home for prose, pinned exports from research repositories](scientific-writing.md#skeletons-by-paper-type).
 - **Evidence selection:** present investigator-promoted results as one argument, sharing retained tables, figure sources, notation, and bibliography keys ([analysis authority](../../kit/CONTRACT.md#analysis-authority)).
 
 ### Make paragraphs and sentences inspectable
