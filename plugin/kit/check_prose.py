@@ -96,8 +96,11 @@ def phrase_pattern(phrase: str) -> re.Pattern[str]:
 
 # Verb uses of these words are decorative; the noun harness (test, wiring) and leverage in statistics or mechanics stay clean.
 _VERB_DETERMINER = r"(?:the|an?|its|their|our|these|this|that|such|existing|prior|available)"
-_HARNESS_NOUN_AFTER = "".join(
-    rf"(?<!\b{word} )" for word in "test wiring safety evaluation benchmark cable a an the this that our each".split())
+# Singular determiners cannot precede the verb `harnesses`; noun modifiers and quantifiers can precede either form.
+_HARNESS_NOUN_AFTER = "".join(rf"(?<!\b{word} )" for word in (
+    "test wiring safety evaluation benchmark cable spare sensor wire electrical power two three four multiple several the our"
+).split()) + r"(?<!\d )"
+_HARNESS_SINGULAR_AFTER = "".join(rf"(?<!\b{word} )" for word in "a an this that each".split())
 _BEAT_NOUN_AFTER = "".join(rf"(?<!\b{word} )" for word in "the a an this that each every one per heart".split())
 _BEAT_TARGET = (r"(?:(?:the|all|any|both|existing|prior|current|previous|other|competing|conventional|standard"
                 r"|published|leading|best|several|some|most|many|\d+|two|three)\s+)*(?:baselines?|priors?|existing|conventional"
@@ -105,13 +108,14 @@ _BEAT_TARGET = (r"(?:(?:the|all|any|both|existing|prior|current|previous|other|c
                 r"|alternatives?|competitors?|techniques?|heuristics?|work)\b")
 WRITING_TELL_PATTERNS = {
     "unlock": r"\bunlock(?:s|ed|ing)?\b",
-    "harness": r"\bharness(?:ed|ing)\b|" + _HARNESS_NOUN_AFTER + r"\bharness(?:es)?\b",
+    "harness": r"\bharness(?:ed|ing)\b|" + _HARNESS_NOUN_AFTER
+                + r"(?:\bharnesses\b|" + _HARNESS_SINGULAR_AFTER + r"\bharness\b)",
     "empower": r"\bempower(?:s|ed|ing)?\b",
     "leverage": r"\bleverag(?:es|ed|ing)\b|\b(?:to|we|can|could|will|would|may|might|must|should)\s+leverage\b"
                 r"|\bleverage\s+" + _VERB_DETERMINER + r"\b",
     "powered by": r"\bpowered\s+by\b",
     "powers": r"\bpowers\s+(?:the|our|your|its|their|every|all|this|these|everything|an?)\b",
-    "beating": r"\bbeat(?:s|ing)\s+" + _BEAT_TARGET + r"|" + _BEAT_NOUN_AFTER + r"\bbeat\s+" + _BEAT_TARGET,
+    "beating": r"\bbeat(?:s|ing)\s+" + _BEAT_TARGET + r"|" + _BEAT_NOUN_AFTER + r"(?<=\w\s)beat\s+" + _BEAT_TARGET,  # a sentence-initial "Beat" is a noun modifier
     "levers": r"\blevers\b",
     "delve": r"\bdelv(?:e|es|ed|ing)\s+into\b",
     "a rich tapestry of": r"\b(?:a rich|an intricate|a complex)\s+tapestry of\b",
@@ -135,14 +139,15 @@ _NEVER = re.compile(r"(?!)")
 _POWER_SOURCE = (r"(?:electric\w*|steam|solar|sun\w*|wind|grid|nuclear|hydro\w*|batter(?:y|ies)|heat\w*|fuel\w*|gas|diesel|turbines?|motors?|engines?"
                  r"|mechanical|compress\w*|combustion|photovoltaic|PV|generators?|pumps?|reactors?|thermal|waste|renewable)")
 _LOCK_PART = r"(?:interlocks?|latch(?:es)?|doors?|valves?|gates?|mutex(?:es)?|lockfiles?|(?:pad)?locks?|hatch(?:es)?|cabinets?)"
-_LEVER_ACTION = r"(?:actuat\w*|pivot\w*|fulcrum|clamp\w*|handles?|pedals?|brake\w*|toggle\w*|hinge\w*|torque)"
+# A mechanical lever is followed by its own verb, never across a clause connector (that, which, to, for, and, or).
+_LEVER_ACTION = r"(?:(?:in|on|of)\s+(?:the\s+)?\w+\s+)?(?:actuat|pivot|clamp|open|close|lock|release|engage|shift|lift|pull|push|control)\w*"
 TELL_LITERAL = {
     "unlock": (re.compile(rf"\b{_LOCK_PART}\s+(?:(?:is|are|was|were|be|been|gets?)\s+)?$", re.I),
                re.compile(rf"\s+(?:(?:the|an?|its|this|that|each|every)\s+)?(?:\w+\s+)?{_LOCK_PART}\b", re.I)),
-    "powered by": (_NEVER, re.compile(rf"\s*(?:(?:an?|the|\d[\d.,]*|[kMG]?W)\s+)*{_POWER_SOURCE}\b", re.I)),
+    "powered by": (_NEVER, re.compile(rf"\s*(?:(?!(?:and|or|but|that|which)\b)[\w.-]+\s+){{0,3}}?{_POWER_SOURCE}\b", re.I)),
     "powers": (re.compile(rf"\b{_POWER_SOURCE}\s+$", re.I), _NEVER),
     "levers": (re.compile(r"\b(?:mechanical|brake|clutch|gear|hand|foot|linkage)\s+$", re.I),
-               re.compile(rf"\s*(?:\w+\s+){{0,3}}?{_LEVER_ACTION}\b", re.I)),
+               re.compile(rf"\s+{_LEVER_ACTION}\b", re.I)),
 }
 TRANSITIONS = {"Moreover", "Furthermore", "Additionally"}
 SENTENCE_START = re.compile(r"(?:^\s*(?:[-*+]\s+|\d+\.\s+)?|[.!?][”’\"')\]]*\s+)\Z")
@@ -294,8 +299,9 @@ def prose_lines(text: str, *, hide_code: bool = False):
 def violations(paths: list[Path], *, rules: list[dict] | None = None,
                forbidden: list[str] = (), root: Path | None = None,
                sources=None, expansions=None, changed=None,
-               advisories: list[Finding] | None = None) -> list[str]:
+               advisories: list[Finding] | None = None, shown_as=None) -> list[str]:
     root = root or Path.cwd()
+    shown_as = shown_as or {}
     entries = read_glossaries(root)
     scientific_context = root / find_records_dir(root) / "CONTEXT.md"
     rules = glossary_rules(entries) + project_rules(scientific_context) + (rules or [])
@@ -318,7 +324,7 @@ def violations(paths: list[Path], *, rules: list[dict] | None = None,
     for path in text_files(paths):
         if path.resolve() in rule_files:
             continue
-        relative = relative_path(path, root)
+        relative = relative_path(shown_as.get(path, path), root)  # an extracted PDF is scoped as the PDF
         exceptions = [entry["term"] for entry in entries if has_source(entry)
                       and any(fnmatch.fnmatchcase(relative, scope) for scope in entry["scope"])]
         active = [r for r in rules if any(fnmatch.fnmatchcase(relative, s) for s in r["Scope"])]
@@ -1395,7 +1401,7 @@ def main() -> int:
             if path not in paths or paths[path] in styles:
                 return
             shown = paths[path]
-            styles[shown] = style.for_file(shown, inherited)
+            styles[shown] = style.for_file(shown_as.get(shown, shown), inherited)
             roles[shown] = styles[shown][0]
             if path in sources:
                 for child in sources[path][2].values():
@@ -1433,7 +1439,7 @@ def main() -> int:
                 expansions.setdefault(member, macros)
         findings = []
         failures = violations(list(paths.values()), rules=rules, forbidden=args.forbid, root=args.root,
-                              sources=sources, expansions=expansions, changed=changed, advisories=findings)
+                              sources=sources, expansions=expansions, changed=changed, advisories=findings, shown_as=shown_as)
         findings.extend(identifier_findings(list(paths.values()), style=style, notices=notices,
                                             sources=sources, expansions=expansions, styles=styles))
         repeated = defaultdict(dict)
