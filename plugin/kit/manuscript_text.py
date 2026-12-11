@@ -60,6 +60,150 @@ def hide(pattern, text, flags=0):
     return re.sub(pattern, lambda match: blank(match[0]), text, flags=flags)
 
 
+TYPST_STATEMENT = {"let", "set", "show", "import", "include"}
+TYPST_BRANCH = {"if", "for", "while", "else"}
+TYPST_LABEL = re.compile(r"<[A-Za-z][\w:.-]*>")
+
+
+def typst_markup(text):
+    """Blank Typst comments, raw text, code, and labels; keep markup prose and `[...]` content blocks in place."""
+    out = list(text)
+    size = len(text)
+
+    def mask(start, end):
+        for k in range(start, end):
+            if out[k] != "\n":
+                out[k] = " "
+
+    def comment(i):  # returns the index after a comment at i, or i
+        if text.startswith("//", i) and (i == 0 or text[i - 1] != ":"):
+            end = text.find("\n", i)
+            end = size if end < 0 else end
+        elif text.startswith("/*", i):
+            depth, end = 0, i
+            while end < size:
+                if text.startswith("/*", end):
+                    depth, end = depth + 1, end + 2
+                elif text.startswith("*/", end):
+                    depth, end = depth - 1, end + 2
+                    if not depth:
+                        break
+                else:
+                    end += 1
+        else:
+            return i
+        mask(i, end)
+        return end
+
+    def string(i):
+        end = i + 1
+        while end < size and text[end] != '"':
+            end += 2 if text[end] == "\\" else 1
+        mask(i, end + 1)
+        return end + 1
+
+    def group(i, close):  # code delimited at i; content blocks inside stay markup
+        mask(i, i + 1)
+        i += 1
+        while i < size and text[i] != close:
+            c = text[i]
+            if (after := comment(i)) != i:
+                i = after
+            elif c == '"':
+                i = string(i)
+            elif c == "[":
+                i = content(i)
+            elif c in "({":
+                i = group(i, ")" if c == "(" else "}")
+            else:
+                mask(i, i + 1)
+                i += 1
+        mask(i, i + 1)
+        return i + 1
+
+    def content(i):
+        mask(i, i + 1)
+        i = markup(i + 1, "]")
+        mask(i, i + 1)
+        return i + 1
+
+    def hashed(i):
+        mask(i, i + 1)
+        j = i + 1
+        word = re.match(r"[A-Za-z_][\w.-]*", text[j:])
+        if word:
+            mask(j, j + word.end())
+            j += word.end()
+            name = word[0]
+        else:
+            name = ""
+        if name in TYPST_STATEMENT:  # the statement runs to the line end unless brackets stay open
+            while j < size and text[j] not in "\n;":
+                c = text[j]
+                if (after := comment(j)) != j:
+                    j = after
+                elif c == '"':
+                    j = string(j)
+                elif c == "[":
+                    j = content(j)
+                elif c in "({":
+                    j = group(j, ")" if c == "(" else "}")
+                else:
+                    mask(j, j + 1)
+                    j += 1
+            return j
+        if name in TYPST_BRANCH:
+            while j < size and text[j] not in "[{\n":
+                mask(j, j + 1)
+                j += 1
+        while j < size:
+            if text[j] == "(" or text[j] == "{":
+                j = group(j, ")" if text[j] == "(" else "}")
+            elif text[j] == "[":
+                j = content(j)
+            elif text[j] == "." and re.match(r"\.[A-Za-z_]", text[j:j + 2]):
+                mask(j, j + 1)
+                word = re.match(r"[A-Za-z_][\w-]*", text[j + 1:])
+                mask(j + 1, j + 1 + word.end())
+                j += 1 + word.end()
+            elif name in TYPST_BRANCH and (match := re.compile(r"\s*else\b").match(text, j)):
+                mask(j, match.end())
+                j = match.end()
+                while j < size and text[j] not in "[{\n":
+                    mask(j, j + 1)
+                    j += 1
+            else:
+                break
+        return j
+
+    def markup(i, close=None):
+        while i < size and text[i] != close:
+            c = text[i]
+            if (after := comment(i)) != i:
+                i = after
+            elif c == "\\":
+                i += 2
+            elif c == "`":
+                ticks = re.compile(r"`+").match(text, i).end() - i
+                end = text.find("`" * ticks, i + ticks)
+                end = size if end < 0 else end + ticks
+                mask(i, end)
+                i = end
+            elif c == "#" and i + 1 < size and (text[i + 1].isalpha() or text[i + 1] in "({"):
+                i = hashed(i)
+            elif c == "[" and close == "]":
+                i = content(i)
+            elif c == "<" and (label := TYPST_LABEL.match(text, i)):
+                mask(i, label.end())
+                i = label.end()
+            else:
+                i += 1
+        return i
+
+    markup(0)
+    return "".join(out)
+
+
 GROUP_TOKENS = {
     "{": re.compile(r"\\[^\n]|[{}]"),
     "[": re.compile(r"\\[^\n]|[\[\]]"),

@@ -11,7 +11,9 @@ import argparse
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from bisect import bisect_right
+import shutil
 import subprocess
+import tempfile
 import fnmatch
 from pathlib import Path
 import re
@@ -26,10 +28,12 @@ from pse_contract import find_records_dir, glossary_paths, has_source, markdown_
 
 from manuscript_text import (
     BACK_MATTER, DECLARATION, INCLUDE, RUN_IN_BACK_MATTER, SECTION, TABULAR,
-    group, hide, options, prepare_tex, tex_events, tex_sources, tex_visible, without_code,
+    group, hide, options, prepare_tex, tex_events, tex_sources, tex_visible, typst_markup, without_code,
 )
 
-TEXT_SUFFIXES = {".json", ".md", ".qmd", ".tex", ".toml", ".yaml", ".yml"}
+TEXT_SUFFIXES = {".json", ".md", ".qmd", ".tex", ".toml", ".typ", ".yaml", ".yml"}
+# Plain text (extracted PDF text) is scanned only when named: directories hold requirements and log files.
+EXPLICIT_SUFFIXES = {".txt"}
 PRECISE_PHRASES = {"schema": ["schema version"],
                    "context": ["hashed context files", "known context"]}
 BANNED = Path(__file__).with_name("BANNED.md")
@@ -76,7 +80,7 @@ DIAGNOSTIC_BEFORE = re.compile(
 
 def text_files(paths: list[Path]):
     for path in paths:
-        if path.is_file() and path.suffix.lower() in TEXT_SUFFIXES:
+        if path.is_file() and path.suffix.lower() in TEXT_SUFFIXES | EXPLICIT_SUFFIXES:
             yield path
         elif path.is_dir():
             yield from (
@@ -90,7 +94,21 @@ def phrase_pattern(phrase: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){re.escape(phrase)}(?!\w)", re.IGNORECASE)
 
 
+# Verb uses of these words are decorative; the noun harness (test, wiring) and leverage in statistics or mechanics stay clean.
+_VERB_DETERMINER = r"(?:the|an?|its|their|our|these|this|that|such|existing|prior|available)"
 WRITING_TELL_PATTERNS = {
+    "unlock": r"\bunlock(?:s|ed|ing)?\b",
+    "harness": r"\bharness(?:ed|ing)\b|(?<!\btest )(?<!\bwiring )(?<!\bsafety )\bharness(?:es)?\s+" + _VERB_DETERMINER + r"\b",
+    "empower": r"\bempower(?:s|ed|ing)?\b",
+    "leverage": r"\bleverag(?:es|ed|ing)\b|\b(?:to|we|can|could|will|would|may|might|must|should)\s+leverage\b"
+                r"|\bleverage\s+" + _VERB_DETERMINER + r"\b",
+    "powered by": r"\bpowered\s+by\b",
+    "powers": r"\bpowers\s+(?:the|our|your|its|their|every|all|this|these|everything|an?)\b",
+    "beating": r"\bbeat(?:s|ing)?\s+(?:(?:the|all|any|both|existing|prior|current|previous|other|competing|conventional|standard"
+               r"|published|leading|best|several|some|most|many|\d+|two|three)\s+)*(?:baselines?|priors?|existing|conventional"
+               r"|benchmarks?|state[- ]of[- ]the[- ]art|SOTA|models?|methods?|approach(?:es)?|correlations?|solvers?|algorithms?"
+               r"|alternatives?|competitors?|techniques?|heuristics?|work)\b",
+    "levers": r"\blevers\b",
     "delve": r"\bdelv(?:e|es|ed|ing)\s+into\b",
     "a rich tapestry of": r"\b(?:a rich|an intricate|a complex)\s+tapestry of\b",
     "ever-evolving landscape": r"\b(?:ever[- ](?:evolving|changing)|rapidly evolving)\s+landscape\b",
@@ -106,6 +124,14 @@ WRITING_TELL_PATTERNS = {
                                  r"(?:revised|improved|rewritten)\s+(?:version|draft)\b",
     "may potentially": r"\b(?:may|might|could)\s+(?:potentially|possibly|perhaps|conceivably)\b",
     "not only … but also": r"\bnot\s+only\s+[^.!?;:\n]+?\s+but\s+also\b",
+}
+# A physical power source or a mechanical lever in the sentence keeps the literal sense.
+_POWER_SOURCE = (r"(?:electric\w*|steam|solar|wind|grid|nuclear|hydro\w*|batter(?:y|ies)|heat\w*|fuel\w*|gas|diesel|turbines?|motors?|engines?"
+                 r"|mechanical|compress\w*|combustion|photovoltaic|PV|generators?|pumps?|compressors?|reactors?|thermal|waste|renewable)")
+TELL_LITERAL = {
+    "powered by": re.compile(rf"\b{_POWER_SOURCE}\b", re.I),
+    "powers": re.compile(rf"\b{_POWER_SOURCE}\b", re.I),
+    "levers": re.compile(r"\b(?:lever\s+(?:rule|arm)|mechanical|linkage|pivot|fulcrum|gears?|valves?|brakes?|torque|hinge|tie[- ]lines?)\b", re.I),
 }
 TRANSITIONS = {"Moreover", "Furthermore", "Additionally"}
 SENTENCE_START = re.compile(r"(?:^\s*(?:[-*+]\s+|\d+\.\s+)?|[.!?][”’\"')\]]*\s+)\Z")
@@ -297,11 +323,13 @@ def violations(paths: list[Path], *, rules: list[dict] | None = None,
                 prepared, macros = sources[resolved][0], expansions[resolved]
             prepared = without_declarations(prepared, suffix)
             checked = tex_visible(prepared, macros, math=True)
+        elif suffix == ".typ":
+            checked = typst_markup(text)
         else:
             checked = without_declarations(text, suffix)
         lines = dict(prose_lines(checked))
         writing_lines = {}
-        if writing_rules and suffix in {".md", ".qmd", ".tex"}:
+        if writing_rules and suffix in {".md", ".qmd", ".tex", ".typ", ".txt"}:
             writing_text = tex_visible(prepared, macros, math=True, hide_literals=True) if suffix == ".tex" else checked
             writing_lines = dict(prose_lines(writing_text, hide_code=True))
         if path.resolve() == scientific_context.resolve():
@@ -371,6 +399,11 @@ def writing_tells(path, lines, rules, exceptions, changed):
                         before = lines.get(number - 1, "") + " " + before
                     if not (match[0] == term and SENTENCE_START.search(before)):
                         continue
+                if term in TELL_LITERAL:
+                    before = lines.get(number - 1, "") + " " + text[:match.start()]
+                    after = text[match.end():] + " " + lines.get(number + 2, "")
+                    if TELL_LITERAL[term].search(SENTENCE_END.split(before)[-1] + match[0] + SENTENCE_END.split(after, maxsplit=1)[0]):
+                        continue
                 if term in {"significant", "significantly"}:
                     before = lines.get(number - 1, "") + " " + text[:match.start()]
                     after = text[match.end():] + " " + lines.get(number + 2, "")
@@ -382,7 +415,7 @@ def writing_tells(path, lines, rules, exceptions, changed):
                               f"writing tell {match[0]!r}: {prefer} (BANNED.md)")
 
 
-IDENTIFIER_SUFFIXES = {".md", ".qmd", ".tex", ".py", ".pptx"}
+IDENTIFIER_SUFFIXES = {".md", ".qmd", ".tex", ".typ", ".py", ".pptx"}
 IDENTIFIERS = {
     "issue/PR": r"(?i:\b(?:issue|pr)\s*#?\s*\d+\b)",
     "run/fit label": r"(?<![\w/])(?:F|A)\d+(?:[-–](?:[FA])?\d+)?(?![\w/])",
@@ -395,7 +428,29 @@ IDENTIFIERS = {
                      r"|(?=(?:[a-z0-9]+[-_]){2,}(?:packet|\d+)(?![\w-]))"
                      r"(?=[\w-]*(?<![a-z0-9])(?:bench(?:mark)?|packet|campaign|fixture)s?(?![a-z0-9]|-scale))"
                      r")[a-z0-9]+(?:[-_][a-z0-9]+)+(?![\w/-]|\.\w))",
+    # A raw name: snake_case with letter-led segments of two or more characters (not x_i or T_c), or a multi-hump CamelCase class.
+    "snake_case name": r"(?<![\w./\\@#${-])[a-z][a-z0-9]+(?:_[a-z][a-z0-9]+)+(?![\w/@])",
+    "CamelCase name": r"(?<![\w./\\@#${-])(?:[A-Z][a-z0-9]+){2,}(?![\w@])",
 }
+UNCODED = ("internal slug", "snake_case name", "CamelCase name")  # reported outside inline code
+_ELEMENTS = ("H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru "
+             "Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At "
+             "Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og D").split()
+FORMULA = re.compile(rf"(?:(?:{'|'.join(_ELEMENTS)})\d*)+")
+PROPER_NAMES = frozenset(
+    "PyTorch SciPy NumPy GitHub GitLab PowerPoint LibreOffice OpenOffice JavaScript TypeScript TensorFlow JupyterLab ParaView "
+    "PubChem ChemSpider ChemDraw CoolProp ChemSep ScienceDirect ResearchGate MathWorks OpenCode KalarisLabs".split())
+SURNAME = re.compile(r"(?:Mc|Mac|Du|De|Di|Le|La|Van|Von)[A-Z]|Vander[A-Z]")
+GREEK = frozenset("alpha beta gamma delta epsilon zeta eta theta kappa lambda mu nu xi rho sigma tau phi chi psi omega".split())
+
+
+def raw_name(category, value):
+    """Whether a snake_case or CamelCase match is a code name, not a formula, software, organization, or person's name, or math symbol."""
+    if category == "snake_case name":
+        return value.split("_")[0] not in GREEK and not re.fullmatch(IDENTIFIERS["internal slug"], value)
+    return not (FORMULA.fullmatch(value) or value in PROPER_NAMES or SURNAME.match(value))
+
+
 # A slug named as a command documents the software.
 COMMAND_BEFORE = re.compile(r"\b(?:command|script|executable|invok(?:e|es|ed|ing)|execut(?:e|es|ed|ing))\s+$", re.I)
 COMMAND_AFTER = re.compile(r"\s+(?:(?:command|subcommand|script|executable|CLI)\b|--[a-z0-9])", re.I)
@@ -450,7 +505,7 @@ def visible_lines(text, suffix, math=False, prose_only=False, macros=None):
         yield from ((str(number), line) for number, line in enumerate(
             tex_visible(text, macros or {}, math, prose_only).splitlines(), 1))
         return
-    text = hide(r"<!--.*?-->", text, re.S)
+    text = typst_markup(text) if suffix == ".typ" else hide(r"<!--.*?-->", text, re.S)
     if not math:
         text = hide(r"(?s)\$\$.*?\$\$|(?<!\\)\$[^$]*\$|\\\(.*?\\\)|\\\[.*?\\\]", text)
     if prose_only:
@@ -482,7 +537,7 @@ def visible_lines(text, suffix, math=False, prose_only=False, macros=None):
                 line = option[1]
             elif not caption or not line.startswith((" ", "\t")):
                 continue
-        elif fence or line.startswith(("    ", "\t")):
+        elif fence or (suffix != ".typ" and line.startswith(("    ", "\t"))):
             continue
         line = hide(r"`[^`]*(?:[A-Za-z_]\w*\(|\s=\s)[^`]*`", line)
         line = hide(r"`+(?:\{[rR]|\{python|python[\d.]*\s|bash\s|git\s|codex\s|uv\s|quarto\s|rg\s)[^`]*`+", line)
@@ -702,9 +757,11 @@ def identifier(path, location, category, value):
 
 
 def identifier_findings(paths, *, style, notices, sources=None, expansions=None, styles=None):
-    files = (item for path in paths for item in (path.rglob("*") if path.is_dir() else [path]))
+    files = (item for path in paths for item in (
+        (i for i in path.rglob("*") if i.suffix.lower() not in EXPLICIT_SUFFIXES) if path.is_dir() else [path]))
     for path in files:
-        if not path.is_file() or path.suffix.lower() not in IDENTIFIER_SUFFIXES or path.resolve() == style.path.resolve():
+        if (not path.is_file() or path.suffix.lower() not in IDENTIFIER_SUFFIXES | EXPLICIT_SUFFIXES
+                or path.resolve() == style.path.resolve()):
             continue
         try:
             _, labels, exemptions, _ = styles[path] if styles is not None else style.for_file(path)
@@ -713,6 +770,9 @@ def identifier_findings(paths, *, style, notices, sources=None, expansions=None,
                 lines = numeric_lines = uncoded = list(slide_text(path))
             elif suffix == ".py":
                 lines = numeric_lines = uncoded = list(figure_text(path))
+            elif suffix == ".txt":
+                lines = numeric_lines = uncoded = [(str(n), line) for n, line in enumerate(
+                    path.read_text(encoding="utf-8").splitlines(), 1)]
             else:
                 if suffix == ".tex" and sources:
                     text = sources[path.resolve()][0]
@@ -727,17 +787,20 @@ def identifier_findings(paths, *, style, notices, sources=None, expansions=None,
                     name: without_code(body, suffix) for name, body in macros.items()})
             uncoded = [(location, hide(LINK_TARGET, line)) for location, line in uncoded if line is not None]
             for location, line in uncoded:
-                for match in re.finditer(IDENTIFIERS["internal slug"], line):
-                    if match[0] in labels or COMMAND_BEFORE.search(line[:match.start()]) or COMMAND_AFTER.match(line, match.end()):
-                        continue
-                    yield identifier(path, location, "internal slug", match[0])
+                for category in UNCODED:
+                    for match in re.finditer(IDENTIFIERS[category], line):
+                        if match[0] in labels or (category == "internal slug" and (
+                                COMMAND_BEFORE.search(line[:match.start()]) or COMMAND_AFTER.match(line, match.end()))):
+                            continue
+                        if category == "internal slug" or raw_name(category, match[0]):
+                            yield identifier(path, location, category, match[0])
             for location, line in lines:
                 if line is None:
                     notices.append(f"{path}:{location}: incomplete scan: dynamic figure label; inspect assembled figure")
                     continue
                 line = hide(LINK_TARGET, line)
                 for category, pattern in IDENTIFIERS.items():
-                    if category == "internal slug":  # reported above, outside inline code
+                    if category in UNCODED:  # reported above, outside inline code
                         continue
                     for match in re.finditer(pattern, line):
                         value = match[0]
@@ -749,7 +812,7 @@ def identifier_findings(paths, *, style, notices, sources=None, expansions=None,
                             continue
                         yield identifier(path, location, category, value)
             yield from numerical_warnings(path, lines, numeric_lines, exemptions)
-            if suffix in {".md", ".qmd", ".tex"}:
+            if suffix in {".md", ".qmd", ".tex", ".typ"}:
                 yield from density_warnings(path, visible_lines(text, suffix, prose_only=True, macros=macros))
         except (OSError, UnicodeError, ValueError, SyntaxError, zipfile.BadZipFile, ET.ParseError, RuntimeError) as error:
             notices.append(f"{path}: incomplete scan: {error}")
@@ -1252,9 +1315,26 @@ def git_lines(root, revision):
     return changed
 
 
+def extract_pdf(pdf: Path, folder: Path, notices: list[str]) -> Path | None:
+    """Write a PDF's text to a plain-text file for scanning; report an incomplete scan when pdftotext cannot."""
+    if not shutil.which("pdftotext"):
+        notices.append(f"{pdf}: incomplete scan: pdftotext is not installed; inspect the PDF text by eye")
+        return None
+    result = subprocess.run(["pdftotext", str(pdf), "-"], text=True, capture_output=True, errors="replace")
+    if result.returncode:
+        notices.append(f"{pdf}: incomplete scan: pdftotext failed: {result.stderr.strip() or result.returncode}")
+        return None
+    target = folder / f"{len(list(folder.iterdir()))}" / f"{pdf.name}.txt"
+    target.parent.mkdir()
+    target.write_text(result.stdout, encoding="utf-8")
+    return target
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("paths", nargs="+", type=Path)
+    parser.add_argument("paths", nargs="*", type=Path)
+    parser.add_argument("--pdf", action="append", type=Path, default=[], metavar="PDF",
+                        help="scan the text pdftotext extracts from a PDF (repeatable)")
     parser.add_argument("--forbid", action="append", default=[])
     parser.add_argument("--config", type=Path)
     parser.add_argument("--since", metavar="REV", help="report findings on lines changed since REV")
@@ -1262,17 +1342,27 @@ def main() -> int:
     parser.add_argument("--claims", action="store_true", help="advisory check for prose paragraphs >= 40 words lacking numbers, citations, or references")
     parser.add_argument("--summary-json", action="store_true", help="print only the summary counts as JSON")
     args = parser.parse_args()
+    if not args.paths and not args.pdf:
+        parser.error("name at least one path or --pdf")
 
     notices = []
+    scratch = tempfile.TemporaryDirectory()
+    shown_as = {}  # extracted text file -> the PDF it came from
     try:
         rules = load_personal_rules(args.config) if args.config else []
         changed = git_lines(args.root, args.since) if args.since else None
         style = EditorialStyle(args.root, notices)
         paths = {}
         for arg in args.paths:
-            for path in sorted(arg.rglob("*")) if arg.is_dir() else [arg]:
-                if path.is_file() and path.suffix.lower() in TEXT_SUFFIXES | IDENTIFIER_SUFFIXES:
+            for path in sorted(i for i in arg.rglob("*") if i.suffix.lower() not in EXPLICIT_SUFFIXES) if arg.is_dir() else [arg]:
+                if path.is_file() and path.suffix.lower() in TEXT_SUFFIXES | IDENTIFIER_SUFFIXES | EXPLICIT_SUFFIXES:
                     paths.setdefault(path.resolve(), path)
+        for pdf in args.pdf:
+            if not pdf.is_file():
+                notices.append(f"{pdf}: incomplete scan: PDF not found")
+            elif text := extract_pdf(pdf, Path(scratch.name), notices):
+                shown_as[text] = pdf
+                paths.setdefault(text.resolve(), text)
         sources = tex_sources(path for path in paths if path.suffix.lower() == ".tex")
         for path, (_, _, _, error) in sources.items():
             if error:
@@ -1370,9 +1460,14 @@ def main() -> int:
     if args.summary_json:
         print(json.dumps({"kinds": kinds, "scan_notices": len(notices)}, sort_keys=True))
         return int(bool(failures))
+    def shown(message):
+        for text, pdf in shown_as.items():
+            message = str(message).replace(str(text), f"{pdf} (extracted text)")
+        return message
+
     for message in [*editorial_health(findings), *findings, *notices, *failures]:
-        print(message)
-    files = Counter(relative_path(item.path, args.root) for item in advisories)
+        print(shown(message))
+    files = Counter(shown(relative_path(item.path, args.root)) for item in advisories)
     ranks = Counter(roles[item.path] for item in advisories)
     kind_counts = ", ".join(f"{kind} {count}" for kind, count in sorted(kinds.items())) or "none"
     file_counts = ", ".join(f"{file} {count}" for file, count in files.items()) or "none"

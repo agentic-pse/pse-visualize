@@ -39,7 +39,11 @@ Writing-tell advisories draw on KalarisLabs' unslop-academic-writing skill (MIT)
 | `delve` into a topic (advisory) | State what you measured, compared, or examined. |
 | Figurative tapestry, landscape, or realm, such as `a rich tapestry of`, `ever-evolving landscape`, or `in the realm of` (advisory) | Name the system, field, or components. |
 | `plays a pivotal role`, `underscores the importance of`, `sheds light on`, or `paves the way` (advisory) | State the mechanism, consequence, finding, or enabled step. |
-| Decorative leverage, harness, unlock, or empower, such as `harness the power of` or `unlock the potential of` (advisory) | State what you used or what the result enables. |
+| Decorative `unlock`, `harness`, `empower`, or `leverage` in any inflected form, such as “harness the power of”, “savings unlocked by”, or “to leverage existing data” (advisory) | State what you used or what the result enables. |
+| Promotional `powered by` or `powers`, such as “a framework powered by machine learning” (advisory) | Name the method, model, or component and what it computes. |
+| Promotional `beating` of a baseline, prior work, or other models, methods, or correlations, such as “beating the state of the art” (advisory) | Report the metric, the comparison case, and the size of the difference. |
+| `untapped` (advisory) | State the quantity, resource, or gap, and the evidence that it is unused. |
+| Vague `levers`, such as “levers for improvement” (advisory) | Name the variables or design choices and their effect. |
 | Promotional `showcase`, `boast`, or `garner` (advisory) | State what the evidence shows, what the material has, or what was received. |
 | `myriad` or `plethora` (advisory) | Give the count or name the members. |
 | Vague `multifaceted`, `holistic`, or `meticulous` (advisory) | Name the factors, scope, or procedure. |
@@ -53,6 +57,12 @@ Writing-tell advisories draw on KalarisLabs' unslop-academic-writing skill (MIT)
 
 The checker reports advisory rows where the pattern is specific enough to
 detect; uncoded examples require editorial judgment.
+
+Literal senses of the promotional words stay clean: a test or wiring harness,
+leverage in statistics or mechanics, a physical power source (electricity,
+steam, solar, wind, grid, nuclear, battery, heat, fuel, gas, turbine, motor,
+engine) or the powers of a quantity, beat frequency and acoustic beating, and
+the lever rule or a mechanical lever.
 
 ## Naming test
 
@@ -76,4 +86,4 @@ code; a filename-like word in ordinary prose does not establish an exemption.
 State a concrete meaning using “term means …” or “term: …” when the word itself
 is necessary.
 
-Internal identifiers use the advisory reader-facing identifier check. Visible monospace labels and hashes remain inspectable there; the literal terminology exemptions above are unchanged.
+Internal identifiers use the advisory reader-facing identifier check. Visible monospace labels and hashes remain inspectable there; the literal terminology exemptions above are unchanged. The check also reports raw `snake_case` names and multi-hump `CamelCase` class names outside code in prose, slides, and text extracted from a PDF; chemical formulas, units, math subscripts, URLs, and named software or surnames are not identifiers.
