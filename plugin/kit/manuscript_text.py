@@ -64,8 +64,8 @@ TYPST_STATEMENT = {"let", "set", "show", "import", "include"}
 TYPST_BRANCH = {"if", "for", "while", "else"}
 TYPST_LABEL = re.compile(r"<[A-Za-z][\w:.-]*>")
 TYPST_NAME = re.compile(r"[A-Za-z_][\w-]*")
-URL_SCHEME = re.compile(r"(?<![^\s(\[<\"'])(?:https?|ftp|file|ssh|git):$", re.I)
-TYPST_COMPARED = re.compile(r"\[[^\[\]]*\]\s*[=!]=")  # a bracketed operand written before a comparison
+TYPST_URL = re.compile(r"(?:https?|ftp|file|ssh|git)://[^\s)\]>\"']+", re.I)  # `//` inside a URL is not a comment
+TYPST_OPERAND = re.compile(r"\[[^\[\]]*\]")
 # Static strings print when they are a text function's positional argument or a title, subtitle or caption value;
 # every other string (paths, fonts, colors, imports) is code.
 TYPST_TEXT_FUNCTIONS = {"text", "strong", "emph", "heading", "box", "align", "block", "pad", "place", "rect"}
@@ -82,8 +82,8 @@ def typst_markup(text):
             if out[k] != "\n":
                 out[k] = " "
 
-    def skip(i, in_code):  # the end of a comment or raw span at i, masked; i when neither starts there
-        if text.startswith("//", i) and (in_code or not URL_SCHEME.search(text, max(0, i - 6), i)):  # markup keeps `https://` links
+    def skip(i):  # the end of a comment or raw span at i, masked; i when neither starts there
+        if text.startswith("//", i):
             end = text.find("\n", i)
             end = size if end < 0 else end
         elif text.startswith("/*", i):
@@ -118,23 +118,38 @@ def typst_markup(text):
             mask(i, end + 1)
         return end + 1
 
-    def operand(i):  # `[x]` on either side of == or != in a branch header is a compared value, not content
-        return bool(TYPST_COMPARED.match(text, i) or text[:i].rstrip().endswith(("==", "!=")))
+    def trivia(i):  # past whitespace and comments
+        while True:
+            i = SPACE.match(text, i).end()
+            if text.startswith("//", i):
+                i = text.find("\n", i) % (size + 1)  # a comment on the last line ends at size
+            elif text.startswith("/*", i):
+                end = text.find("*/", i + 2)
+                i = size if end < 0 else end + 2
+            else:
+                return i
+
+    def operand(i, after_cmp):  # `[x]` on either side of == or != in a branch header is a compared value, not content
+        block = TYPST_OPERAND.match(text, i)
+        return after_cmp or bool(block and text.startswith(("==", "!="), trivia(block.end())))
 
     def code(i, stop, func=None, rendered=False, header=False):  # code up to a stop character; content blocks inside stay markup
-        key = None
-        while i < size and (text[i] not in stop or header and text[i] == "[" and operand(i)):
-            c = text[i]
-            if (after := skip(i, True)) != i:
+        key, after_cmp = None, False  # after_cmp: the last token before i was a comparison operator
+        while i < size and (text[i] not in stop or header and text[i] == "[" and operand(i, after_cmp)):
+            start, c = i, text[i]
+            if (after := skip(i)) != i:
                 i = after
             elif c == '"':
                 printed = rendered and (key is None and func in TYPST_TEXT_FUNCTIONS
                                         or func is not None and key in TYPST_TEXT_ARGUMENTS)
                 i = string(i, printed)
             elif c == "[":
-                i = group(i, "]") if header and operand(i) else content(i)
+                i = group(i, "]") if header and operand(i, after_cmp) else content(i)
             elif c in "({":
-                i = group(i, ")" if c == "(" else "}", None, rendered)
+                i = group(i, ")" if c == "(" else "}", None, rendered, header and c == "(")
+            elif text.startswith(("==", "!="), i):
+                mask(i, i + 2)
+                i += 2
             elif name := TYPST_NAME.match(text, i):
                 mask(i, name.end())
                 i = name.end()
@@ -142,17 +157,19 @@ def typst_markup(text):
                 if text.startswith(":", after):
                     key = name[0]
                 elif text.startswith("(", i):
-                    i = group(i, ")", name[0], rendered)
+                    i = group(i, ")", name[0], rendered, header)
             else:
                 if c == ",":
                     key = None
                 mask(i, i + 1)
                 i += 1
+            after_cmp = text.startswith(("==", "!="), start) or after_cmp and (
+                c.isspace() or text.startswith(("//", "/*"), start))
         return i
 
-    def group(i, close, func=None, rendered=False):
+    def group(i, close, func=None, rendered=False, header=False):
         mask(i, i + 1)
-        i = code(i + 1, close, func, rendered)
+        i = code(i + 1, close, func, rendered, header)
         mask(i, i + 1)
         return i + 1
 
@@ -169,7 +186,7 @@ def typst_markup(text):
         j = i + 1 + len(name)
         mask(i + 1, j)
         if name in TYPST_STATEMENT:  # the statement runs to the line end unless brackets stay open
-            return code(j, "\n;")
+            return code(j, "\n;", rendered=name == "show")
         if name in TYPST_BRANCH:
             j = code(j, "[{\n", header=True)
         while j < size:
@@ -192,7 +209,9 @@ def typst_markup(text):
     def markup(i, close=None):
         while i < size and text[i] != close:
             c = text[i]
-            if (after := skip(i, False)) != i:
+            if url := TYPST_URL.match(text, i):
+                i = url.end()
+            elif (after := skip(i)) != i:
                 i = after
             elif c == "\\":
                 i += 2
@@ -484,6 +503,8 @@ MARKDOWN_CODE = re.compile(
 
 def without_code(text, suffix):
     """Blank inline code, whose names are documented commands rather than prose labels."""
+    if suffix == ".txt":  # plain text has no inline code syntax
+        return text
     if suffix != ".tex":
         # Fenced blocks stay intact: their reader tracks the fence lines.
         return MARKDOWN_CODE.sub(lambda match: match[0] if match["block"] else blank(match[0]), text)

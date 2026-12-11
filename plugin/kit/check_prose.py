@@ -271,8 +271,18 @@ def banned_rules(path: Path = BANNED) -> list[dict]:
     return rules
 
 
-def prose_lines(text: str, *, hide_code: bool = False):
+def mask_quotes(line):
+    line = re.sub(r'"[^"\n]*"|“[^”\n]*”', lambda m: " " * len(m[0]), line)
+    return re.sub(r"(?<!\w)'[^'\n]+'(?!\w)|‘[^’\n]*’", lambda m: " " * len(m[0]), line)
+
+
+def prose_lines(text: str, *, hide_code: bool = False, plain: bool = False):
+    """Plain text (`.txt`, extracted PDF) has no markup: only quoted passages are masked."""
     fence = None
+    if plain:
+        for number, line in enumerate(text.splitlines(), 1):
+            yield number, mask_quotes(line)
+        return
     if hide_code:
         text = hide(r"<!--.*?-->", text, re.S)
     for number, line in enumerate(text.splitlines(), 1):
@@ -291,9 +301,7 @@ def prose_lines(text: str, *, hide_code: bool = False):
         line = hide(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", line)
         line = re.sub(r"(\]\()([^)]*)", lambda m: m[1] + " " * len(m[2]), line)
         line = re.sub(r"^(\s{0,3}\[(?!\^)[^\]]+\]:)(.*)", lambda m: m[1] + " " * len(m[2]), line)
-        line = re.sub(r'"[^"\n]*"|“[^”\n]*”', lambda m: " " * len(m[0]), line)
-        line = re.sub(r"(?<!\w)'[^'\n]+'(?!\w)|‘[^’\n]*’", lambda m: " " * len(m[0]), line)
-        yield number, line
+        yield number, mask_quotes(line)
 
 
 def violations(paths: list[Path], *, rules: list[dict] | None = None,
@@ -344,11 +352,11 @@ def violations(paths: list[Path], *, rules: list[dict] | None = None,
             checked = typst_markup(text)
         else:
             checked = without_declarations(text, suffix)
-        lines = dict(prose_lines(checked))
+        lines = dict(prose_lines(checked, plain=suffix == ".txt"))
         writing_lines = {}
         if writing_rules and suffix in {".md", ".qmd", ".tex", ".typ", ".txt"}:
             writing_text = tex_visible(prepared, macros, math=True, hide_literals=True) if suffix == ".tex" else checked
-            writing_lines = dict(prose_lines(writing_text, hide_code=True))
+            writing_lines = dict(prose_lines(writing_text, hide_code=True, plain=suffix == ".txt"))
         if path.resolve() == scientific_context.resolve():
             for table in markdown_tables(text):
                 if table["section"] == "Prose avoid rules":
@@ -520,6 +528,9 @@ def hide_declaration_sections(text, heads):
 
 def visible_lines(text, suffix, math=False, prose_only=False, macros=None):
     """Mask commands and metadata while retaining source line numbers."""
+    if suffix == ".txt":  # plain or extracted text has no frontmatter, fences, links or indented code
+        yield from ((str(number), line) for number, line in enumerate(text.splitlines(), 1))
+        return
     if suffix == ".tex":
         yield from ((str(number), line) for number, line in enumerate(
             tex_visible(text, macros or {}, math, prose_only).splitlines(), 1))
