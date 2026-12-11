@@ -63,20 +63,25 @@ def hide(pattern, text, flags=0):
 TYPST_STATEMENT = {"let", "set", "show", "import", "include"}
 TYPST_BRANCH = {"if", "for", "while", "else"}
 TYPST_LABEL = re.compile(r"<[A-Za-z][\w:.-]*>")
+TYPST_NAME = re.compile(r"[A-Za-z_][\w-]*")
+# Static strings print when they are a text function's positional argument or a title, subtitle or caption value;
+# every other string (paths, fonts, colors, imports) is code.
+TYPST_TEXT_FUNCTIONS = {"text", "strong", "emph", "heading"}
+TYPST_TEXT_ARGUMENTS = {"title", "subtitle", "caption"}
 
 
 def typst_markup(text):
-    """Blank Typst comments, raw text, code, and labels; keep markup prose and `[...]` content blocks in place."""
+    """Blank Typst comments, raw text, code, and labels; keep markup prose, `[...]` content blocks, and printed strings in place."""
     out = list(text)
     size = len(text)
 
     def mask(start, end):
-        for k in range(start, end):
+        for k in range(start, min(end, size)):
             if out[k] != "\n":
                 out[k] = " "
 
-    def comment(i):  # returns the index after a comment at i, or i
-        if text.startswith("//", i) and (i == 0 or text[i - 1] != ":"):
+    def skip(i, in_code):  # the end of a comment or raw span at i, masked; i when neither starts there
+        if text.startswith("//", i) and (in_code or i == 0 or text[i - 1] != ":"):  # markup keeps `https://` links
             end = text.find("\n", i)
             end = size if end < 0 else end
         elif text.startswith("/*", i):
@@ -90,34 +95,59 @@ def typst_markup(text):
                         break
                 else:
                     end += 1
+        elif text.startswith("`", i):
+            ticks = re.compile(r"`+").match(text, i).end() - i
+            end = i + ticks if ticks == 2 else text.find("`" * ticks, i + ticks)
+            end = size if end < 0 else end + (0 if ticks == 2 else ticks)
         else:
             return i
+        end = min(end, size)
         mask(i, end)
         return end
 
-    def string(i):
+    def string(i, printed):
         end = i + 1
         while end < size and text[end] != '"':
             end += 2 if text[end] == "\\" else 1
-        mask(i, end + 1)
+        if printed:
+            mask(i, i + 1)
+            mask(end, end + 1)
+        else:
+            mask(i, end + 1)
         return end + 1
 
-    def group(i, close):  # code delimited at i; content blocks inside stay markup
-        mask(i, i + 1)
-        i += 1
-        while i < size and text[i] != close:
+    def code(i, stop, func=None, rendered=False):  # code up to a stop character; content blocks inside stay markup
+        key = None
+        while i < size and text[i] not in stop:
             c = text[i]
-            if (after := comment(i)) != i:
+            if (after := skip(i, True)) != i:
                 i = after
             elif c == '"':
-                i = string(i)
+                printed = rendered and (key is None and func in TYPST_TEXT_FUNCTIONS
+                                        or func is not None and key in TYPST_TEXT_ARGUMENTS)
+                i = string(i, printed)
             elif c == "[":
                 i = content(i)
             elif c in "({":
-                i = group(i, ")" if c == "(" else "}")
+                i = group(i, ")" if c == "(" else "}", None, rendered)
+            elif name := TYPST_NAME.match(text, i):
+                mask(i, name.end())
+                i = name.end()
+                after = SPACE.match(text, i).end()
+                if text.startswith(":", after):
+                    key = name[0]
+                elif text.startswith("(", i):
+                    i = group(i, ")", name[0], rendered)
             else:
+                if c == ",":
+                    key = None
                 mask(i, i + 1)
                 i += 1
+        return i
+
+    def group(i, close, func=None, rendered=False):
+        mask(i, i + 1)
+        i = code(i + 1, close, func, rendered)
         mask(i, i + 1)
         return i + 1
 
@@ -129,36 +159,17 @@ def typst_markup(text):
 
     def hashed(i):
         mask(i, i + 1)
-        j = i + 1
-        word = re.match(r"[A-Za-z_][\w.-]*", text[j:])
-        if word:
-            mask(j, j + word.end())
-            j += word.end()
-            name = word[0]
-        else:
-            name = ""
+        word = re.match(r"[A-Za-z_][\w.-]*", text[i + 1:])
+        name = word[0] if word else ""
+        j = i + 1 + len(name)
+        mask(i + 1, j)
         if name in TYPST_STATEMENT:  # the statement runs to the line end unless brackets stay open
-            while j < size and text[j] not in "\n;":
-                c = text[j]
-                if (after := comment(j)) != j:
-                    j = after
-                elif c == '"':
-                    j = string(j)
-                elif c == "[":
-                    j = content(j)
-                elif c in "({":
-                    j = group(j, ")" if c == "(" else "}")
-                else:
-                    mask(j, j + 1)
-                    j += 1
-            return j
+            return code(j, "\n;")
         if name in TYPST_BRANCH:
-            while j < size and text[j] not in "[{\n":
-                mask(j, j + 1)
-                j += 1
+            j = code(j, "[{\n")
         while j < size:
             if text[j] == "(" or text[j] == "{":
-                j = group(j, ")" if text[j] == "(" else "}")
+                j = group(j, ")" if text[j] == "(" else "}", name or None, True)
             elif text[j] == "[":
                 j = content(j)
             elif text[j] == "." and re.match(r"\.[A-Za-z_]", text[j:j + 2]):
@@ -168,10 +179,7 @@ def typst_markup(text):
                 j += 1 + word.end()
             elif name in TYPST_BRANCH and (match := re.compile(r"\s*else\b").match(text, j)):
                 mask(j, match.end())
-                j = match.end()
-                while j < size and text[j] not in "[{\n":
-                    mask(j, j + 1)
-                    j += 1
+                j = code(match.end(), "[{\n")
             else:
                 break
         return j
@@ -179,16 +187,10 @@ def typst_markup(text):
     def markup(i, close=None):
         while i < size and text[i] != close:
             c = text[i]
-            if (after := comment(i)) != i:
+            if (after := skip(i, False)) != i:
                 i = after
             elif c == "\\":
                 i += 2
-            elif c == "`":
-                ticks = re.compile(r"`+").match(text, i).end() - i
-                end = text.find("`" * ticks, i + ticks)
-                end = size if end < 0 else end + ticks
-                mask(i, end)
-                i = end
             elif c == "#" and i + 1 < size and (text[i + 1].isalpha() or text[i + 1] in "({"):
                 i = hashed(i)
             elif c == "[" and close == "]":

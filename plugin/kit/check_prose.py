@@ -96,18 +96,22 @@ def phrase_pattern(phrase: str) -> re.Pattern[str]:
 
 # Verb uses of these words are decorative; the noun harness (test, wiring) and leverage in statistics or mechanics stay clean.
 _VERB_DETERMINER = r"(?:the|an?|its|their|our|these|this|that|such|existing|prior|available)"
+_HARNESS_NOUN_AFTER = "".join(
+    rf"(?<!\b{word} )" for word in "test wiring safety evaluation benchmark cable a an the this that our each".split())
+_BEAT_NOUN_AFTER = "".join(rf"(?<!\b{word} )" for word in "the a an this that each every one per heart".split())
+_BEAT_TARGET = (r"(?:(?:the|all|any|both|existing|prior|current|previous|other|competing|conventional|standard"
+                r"|published|leading|best|several|some|most|many|\d+|two|three)\s+)*(?:baselines?|priors?|existing|conventional"
+                r"|benchmarks?|state[- ]of[- ]the[- ]art|SOTA|models?|methods?|approach(?:es)?|correlations?|solvers?|algorithms?"
+                r"|alternatives?|competitors?|techniques?|heuristics?|work)\b")
 WRITING_TELL_PATTERNS = {
     "unlock": r"\bunlock(?:s|ed|ing)?\b",
-    "harness": r"\bharness(?:ed|ing)\b|(?<!\btest )(?<!\bwiring )(?<!\bsafety )\bharness(?:es)?\s+" + _VERB_DETERMINER + r"\b",
+    "harness": r"\bharness(?:ed|ing)\b|" + _HARNESS_NOUN_AFTER + r"\bharness(?:es)?\b",
     "empower": r"\bempower(?:s|ed|ing)?\b",
     "leverage": r"\bleverag(?:es|ed|ing)\b|\b(?:to|we|can|could|will|would|may|might|must|should)\s+leverage\b"
                 r"|\bleverage\s+" + _VERB_DETERMINER + r"\b",
     "powered by": r"\bpowered\s+by\b",
     "powers": r"\bpowers\s+(?:the|our|your|its|their|every|all|this|these|everything|an?)\b",
-    "beating": r"\bbeat(?:s|ing)?\s+(?:(?:the|all|any|both|existing|prior|current|previous|other|competing|conventional|standard"
-               r"|published|leading|best|several|some|most|many|\d+|two|three)\s+)*(?:baselines?|priors?|existing|conventional"
-               r"|benchmarks?|state[- ]of[- ]the[- ]art|SOTA|models?|methods?|approach(?:es)?|correlations?|solvers?|algorithms?"
-               r"|alternatives?|competitors?|techniques?|heuristics?|work)\b",
+    "beating": r"\bbeat(?:s|ing)\s+" + _BEAT_TARGET + r"|" + _BEAT_NOUN_AFTER + r"\bbeat\s+" + _BEAT_TARGET,
     "levers": r"\blevers\b",
     "delve": r"\bdelv(?:e|es|ed|ing)\s+into\b",
     "a rich tapestry of": r"\b(?:a rich|an intricate|a complex)\s+tapestry of\b",
@@ -125,13 +129,20 @@ WRITING_TELL_PATTERNS = {
     "may potentially": r"\b(?:may|might|could)\s+(?:potentially|possibly|perhaps|conceivably)\b",
     "not only … but also": r"\bnot\s+only\s+[^.!?;:\n]+?\s+but\s+also\b",
 }
-# A physical power source or a mechanical lever in the sentence keeps the literal sense.
-_POWER_SOURCE = (r"(?:electric\w*|steam|solar|wind|grid|nuclear|hydro\w*|batter(?:y|ies)|heat\w*|fuel\w*|gas|diesel|turbines?|motors?|engines?"
-                 r"|mechanical|compress\w*|combustion|photovoltaic|PV|generators?|pumps?|compressors?|reactors?|thermal|waste|renewable)")
+# A literal sense is read from the words next to the tell, never from the rest of the sentence:
+# (before, after) patterns match the text ending right before it and starting right after it.
+_NEVER = re.compile(r"(?!)")
+_POWER_SOURCE = (r"(?:electric\w*|steam|solar|sun\w*|wind|grid|nuclear|hydro\w*|batter(?:y|ies)|heat\w*|fuel\w*|gas|diesel|turbines?|motors?|engines?"
+                 r"|mechanical|compress\w*|combustion|photovoltaic|PV|generators?|pumps?|reactors?|thermal|waste|renewable)")
+_LOCK_PART = r"(?:interlocks?|latch(?:es)?|doors?|valves?|gates?|mutex(?:es)?|lockfiles?|(?:pad)?locks?|hatch(?:es)?|cabinets?)"
+_LEVER_ACTION = r"(?:actuat\w*|pivot\w*|fulcrum|clamp\w*|handles?|pedals?|brake\w*|toggle\w*|hinge\w*|torque)"
 TELL_LITERAL = {
-    "powered by": re.compile(rf"\b{_POWER_SOURCE}\b", re.I),
-    "powers": re.compile(rf"\b{_POWER_SOURCE}\b", re.I),
-    "levers": re.compile(r"\b(?:lever\s+(?:rule|arm)|mechanical|linkage|pivot|fulcrum|gears?|valves?|brakes?|torque|hinge|tie[- ]lines?)\b", re.I),
+    "unlock": (re.compile(rf"\b{_LOCK_PART}\s+(?:(?:is|are|was|were|be|been|gets?)\s+)?$", re.I),
+               re.compile(rf"\s+(?:(?:the|an?|its|this|that|each|every)\s+)?(?:\w+\s+)?{_LOCK_PART}\b", re.I)),
+    "powered by": (_NEVER, re.compile(rf"\s*(?:(?:an?|the|\d[\d.,]*|[kMG]?W)\s+)*{_POWER_SOURCE}\b", re.I)),
+    "powers": (re.compile(rf"\b{_POWER_SOURCE}\s+$", re.I), _NEVER),
+    "levers": (re.compile(r"\b(?:mechanical|brake|clutch|gear|hand|foot|linkage)\s+$", re.I),
+               re.compile(rf"\s*(?:\w+\s+){{0,3}}?{_LEVER_ACTION}\b", re.I)),
 }
 TRANSITIONS = {"Moreover", "Furthermore", "Additionally"}
 SENTENCE_START = re.compile(r"(?:^\s*(?:[-*+]\s+|\d+\.\s+)?|[.!?][”’\"')\]]*\s+)\Z")
@@ -402,7 +413,9 @@ def writing_tells(path, lines, rules, exceptions, changed):
                 if term in TELL_LITERAL:
                     before = lines.get(number - 1, "") + " " + text[:match.start()]
                     after = text[match.end():] + " " + lines.get(number + 2, "")
-                    if TELL_LITERAL[term].search(SENTENCE_END.split(before)[-1] + match[0] + SENTENCE_END.split(after, maxsplit=1)[0]):
+                    literal_before, literal_after = TELL_LITERAL[term]
+                    if (literal_before.search(SENTENCE_END.split(before)[-1])
+                            or literal_after.match(SENTENCE_END.split(after, maxsplit=1)[0])):
                         continue
                 if term in {"significant", "significantly"}:
                     before = lines.get(number - 1, "") + " " + text[:match.start()]
@@ -428,9 +441,9 @@ IDENTIFIERS = {
                      r"|(?=(?:[a-z0-9]+[-_]){2,}(?:packet|\d+)(?![\w-]))"
                      r"(?=[\w-]*(?<![a-z0-9])(?:bench(?:mark)?|packet|campaign|fixture)s?(?![a-z0-9]|-scale))"
                      r")[a-z0-9]+(?:[-_][a-z0-9]+)+(?![\w/-]|\.\w))",
-    # A raw name: snake_case with letter-led segments of two or more characters (not x_i or T_c), or a multi-hump CamelCase class.
+    # A raw name: snake_case with letter-led segments of two or more characters (not x_i or T_c), or a CamelCase class of three humps or an acronym and two humps (OpenType and MathJax are product names).
     "snake_case name": r"(?<![\w./\\@#${-])[a-z][a-z0-9]+(?:_[a-z][a-z0-9]+)+(?![\w/@])",
-    "CamelCase name": r"(?<![\w./\\@#${-])(?:[A-Z][a-z0-9]+){2,}(?![\w@])",
+    "CamelCase name": r"(?<![\w./\\@#${-])(?:(?:[A-Z][a-z0-9]+){3,}|[A-Z]{2,}[0-9]*(?:[A-Z][a-z0-9]+){2,})(?![\w@])",
 }
 UNCODED = ("internal slug", "snake_case name", "CamelCase name")  # reported outside inline code
 _ELEMENTS = ("H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru "
@@ -439,7 +452,7 @@ _ELEMENTS = ("H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn F
 FORMULA = re.compile(rf"(?:(?:{'|'.join(_ELEMENTS)})\d*)+")
 PROPER_NAMES = frozenset(
     "PyTorch SciPy NumPy GitHub GitLab PowerPoint LibreOffice OpenOffice JavaScript TypeScript TensorFlow JupyterLab ParaView "
-    "PubChem ChemSpider ChemDraw CoolProp ChemSep ScienceDirect ResearchGate MathWorks OpenCode KalarisLabs".split())
+    "PubChem ChemSpider ChemDraw CoolProp ChemSep ScienceDirect ResearchGate MathWorks OpenCode KalarisLabs WebPlotDigitizer".split())
 SURNAME = re.compile(r"(?:Mc|Mac|Du|De|Di|Le|La|Van|Von)[A-Z]|Vander[A-Z]")
 GREEK = frozenset("alpha beta gamma delta epsilon zeta eta theta kappa lambda mu nu xi rho sigma tau phi chi psi omega".split())
 
@@ -1351,6 +1364,12 @@ def main() -> int:
     try:
         rules = load_personal_rules(args.config) if args.config else []
         changed = git_lines(args.root, args.since) if args.since else None
+        if changed:
+            in_repository = changed
+
+            def changed(path, start, end):  # extracted text lives outside the repository: it changed when its PDF did
+                return in_repository(shown_as[path], 0, 0) if path in shown_as else in_repository(path, start, end)
+
         style = EditorialStyle(args.root, notices)
         paths = {}
         for arg in args.paths:
