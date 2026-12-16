@@ -12,7 +12,7 @@
     "scripts/package_inventory.py": "1e759b3c9e646cb9b41f7ba5a3284062a7d58122ab56cc3c9aa82baa0b48934e",
     "scripts/sync-kit.py": "cdfe1fc2d608de3e52554af3dd77de29e251c372e256c44aa80acfcf573d228b",
     "tests/test_install_script.py": "0f8e233ec7ca8175b60ff41abcc6665d1abb83a8703f00e43d63931e91b7fa33",
-    "tests/test_payload.py": "a68160c93bc20ee7d621fcb63ea694f79d524fcf866411608c830473fe0baa0d",
+    "tests/test_payload.py": "1e15b4b993dbad7375badd56a513772a63f2059ebe9ec31cbf2700f5a58dd887",
     "tests/test_skill_triggers.py": "e06228d66232c177d52dbcd6657aa3ad72228c3f60a9347d1e68948a076ad862"
   },
   "schema": 1

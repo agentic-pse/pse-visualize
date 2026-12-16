@@ -18,6 +18,8 @@ ORG_PLUGIN_SKILLS = {
     "pse": {
         "setup", "research", "diagnose", "design", "build",
         "analyze", "review", "audit", "idaes", "data",
+        "idaes-diagnose", "idaes-scale-init", "idaes-properties",
+        "idaes-units-flowsheets", "idaes-costing",
     },
     "pse-visualize": {
         "plot", "tikz", "flowsheet", "latex", "quarto",
